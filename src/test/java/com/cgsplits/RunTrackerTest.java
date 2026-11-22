@@ -1,5 +1,6 @@
 package com.cgsplits;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -7,6 +8,8 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -240,6 +243,71 @@ public class RunTrackerTest
 		Run left = tick(false, false);
 		assertTrue(left.isCompleted());
 		assertEquals(Integer.valueOf(12), left.getSplits().get(Milestone.HUNLLEF));
+	}
+
+	@Test
+	public void exactGearRecordedOnEnter()
+	{
+		tick(true, false);
+		ticks(10);
+		tracker.onItems(Arrays.asList("Corrupted staff (basic)", "Corrupted halberd (attuned)"));
+		ticks(10);
+		// The staff was upgraded and armour made; the halberd is now perfected
+		tracker.onItems(Arrays.asList("Corrupted staff (attuned)", "Corrupted halberd (perfected)",
+			"Corrupted helm (basic)", "Corrupted body (basic)", "Corrupted legs (basic)", "Corrupted shards"));
+		tick(true, true);
+
+		Run run = tracker.getCurrent();
+		assertEquals(Integer.valueOf(2), run.getGearAtEnter().get("Staff"));
+		assertEquals(Integer.valueOf(3), run.getGearAtEnter().get("Halberd"));
+		assertNull(run.getGearAtEnter().get("Bow"));
+		assertEquals(Integer.valueOf(1), run.getGearAtEnter().get("Helm"));
+		assertArrayEquals(new String[]{"T1", "T2", "--", "T3"}, CGSplitsPanel.gearText(run));
+
+		// Gear picked up after entering doesn't change it
+		tracker.onItems(Arrays.asList("Corrupted bow (perfected)"));
+		assertNull(run.getGearAtEnter().get("Bow"));
+	}
+
+	@Test
+	public void selectedRunSegmentsInWholeSeconds()
+	{
+		// The run in your screenshot: Prep 1:37.2, 75% 2:24.0, 50% 2:57.6, 25% 3:48.0, End 4:33.6
+		Run run = new Run();
+		run.getSplits().put(Milestone.BOSS_ROOM, 162);
+		run.getSplits().put(Milestone.HUNLLEF_75, 240);
+		run.getSplits().put(Milestone.HUNLLEF_50, 296);
+		run.getSplits().put(Milestone.HUNLLEF_25, 380);
+		run.getSplits().put(Milestone.HUNLLEF, 456);
+
+		// 46.8, 33.6, 50.4, 45.6: cut off, never rounded up
+		assertEquals("46", TimeFormat.wholeSeconds(run.splitTime(Milestone.QUARTER_1)));
+		assertEquals("33", TimeFormat.wholeSeconds(run.splitTime(Milestone.QUARTER_2)));
+		assertEquals("50", TimeFormat.wholeSeconds(run.splitTime(Milestone.QUARTER_3)));
+		assertEquals("45", TimeFormat.wholeSeconds(run.splitTime(Milestone.QUARTER_4)));
+		assertEquals("1:03", TimeFormat.wholeSeconds(105));
+	}
+
+	@Test
+	public void armourText()
+	{
+		Map<String, Integer> gear = new HashMap<>();
+		assertEquals("--", CGSplitsPanel.armourText(gear));
+		gear.put("Helm", 1);
+		gear.put("Body", 2);
+		assertEquals("T1 (2/3)", CGSplitsPanel.armourText(gear));
+		gear.put("Legs", 1);
+		assertEquals("T1/T2/T1", CGSplitsPanel.armourText(gear));
+		gear.put("Body", 1);
+		assertEquals("T1", CGSplitsPanel.armourText(gear));
+
+		// Runs saved before every tier was recorded: only the armour set and perfected weapons
+		Run old = new Run();
+		old.getSplits().put(Milestone.BOSS_ROOM, 100);
+		old.setArmourAtEnter(Armour.FULL);
+		old.setPerfectedAtEnter(Arrays.asList("Bow"));
+		assertArrayEquals(new String[]{"T1", "?", "T3", "?"}, CGSplitsPanel.gearText(old));
+		assertNull(CGSplitsPanel.gearText(new Run())); // never entered
 	}
 
 	@Test

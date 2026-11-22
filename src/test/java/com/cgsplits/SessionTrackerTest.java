@@ -102,25 +102,28 @@ public class SessionTrackerTest
 		session.onRunStarted(0);
 		session.onTick(true, 10 * MIN);
 
-		// Reset: 5 ticks in the lobby before the next run, the clock keeps going
+		// Reset: a few ticks in the lobby before the next run, the clock keeps going
 		for (int i = 1; i <= SessionTracker.PAUSE_AFTER_TICKS_OUTSIDE; i++)
 		{
 			session.onTick(false, 10 * MIN + i * TICK);
 		}
-		SessionTracker.Snapshot s = session.snapshot(10 * MIN + 5 * TICK);
+		// All 10 ticks outside still count
+		assertEquals(10, SessionTracker.PAUSE_AFTER_TICKS_OUTSIDE);
+		long last = 10 * MIN + SessionTracker.PAUSE_AFTER_TICKS_OUTSIDE * TICK;
+		SessionTracker.Snapshot s = session.snapshot(last);
 		assertFalse(s.isPaused());
-		assertEquals(10 * MIN + 5 * TICK, s.getElapsedMs());
+		assertEquals(last, s.getElapsedMs());
 	}
 
 	@Test
-	public void clockPausesAfterFiveTicksOutside()
+	public void clockPausesAfterTenTicksOutside()
 	{
 		SessionTracker session = new SessionTracker();
 		session.onRunStarted(0);
 		session.onEnter(500, Armour.FULL);
 		session.onTick(true, 10 * MIN);
 
-		// The 6th tick outside pauses it, counting the time up to then
+		// The 11th tick outside pauses it, counting the time up to then
 		long t = 10 * MIN;
 		for (int i = 1; i <= SessionTracker.PAUSE_AFTER_TICKS_OUTSIDE + 1; i++)
 		{

@@ -40,6 +40,12 @@ public class Run
 	 * none, null for runs saved before this was recorded.
 	 */
 	private List<String> perfectedAtEnter;
+	/**
+	 * Every weapon and armour piece held when entering the Hunllef room, with its tier:
+	 * {"Staff": 2, "Halberd": 3, "Helm": 1, "Body": 1, "Legs": 1}, where 1 is basic, 2 attuned
+	 * and 3 perfected. Types not held are left out. Null for runs saved before this was recorded.
+	 */
+	private Map<String, Integer> gearAtEnter;
 	private int ticks;
 	private Map<Milestone, Integer> splits = new LinkedHashMap<>();
 

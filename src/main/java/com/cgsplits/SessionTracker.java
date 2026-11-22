@@ -21,7 +21,7 @@ import lombok.Value;
 public class SessionTracker
 {
 	/** Ticks outside the instance before the session clock pauses. */
-	static final int PAUSE_AFTER_TICKS_OUTSIDE = 5;
+	static final int PAUSE_AFTER_TICKS_OUTSIDE = 10;
 
 	@Value
 	public static class EnterStats

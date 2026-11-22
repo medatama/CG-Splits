@@ -33,7 +33,7 @@ Times under a minute are shown without minutes (`6.0`, not `0:06.0`).
 - **Timer:** **Preparation:**, optionally **50%:**, and **Finish:**, all timed from the start of the run and shown only while you're inside the instance. The colours follow **Set Threshold** (below). Turn it off with **Show Timer**. **Show 50% HP Split** adds the time from entering the room to the Hunllef reaching half health. **Timer Precision** switches between live ticks (`6.0`, `6.6`, `7.2`) and seconds (`6`, `7`, `8`). Prep counts up until you enter the Hunllef room; Finish appears in the boss room and stops when the Hunllef dies.
 - **Session:** EPH (shown without decimals, not rounded) and AVG by default. Under the **Session Overlay** settings you can also turn on Hunllef Enters, T1/No Arm (e.g. `5/12`), Resets and Session Time. It shows while you're in the instance or the Prifddinas Gauntlet lobby. Turn it off with **Show Session Overlay**. Hold Alt and drag either box to move it.
 
-The session clock that EPH is based on keeps running between runs, so quick resets through the lobby count as play time. If you stay outside the instance for more than 5 ticks (AFK, banking, logged out) it pauses, and the sidebar shows **(paused)** in red until your next run.
+The session clock that EPH is based on keeps running between runs, so quick resets through the lobby count as play time. If you stay outside the instance for more than 10 ticks (AFK, banking, logged out) it pauses, and the sidebar shows **(paused)** in red until your next run.
 
 ## Sidebar
 
@@ -41,14 +41,15 @@ The hourglass icon in the sidebar opens the tab below. You can hide it with the 
 - **Stats**, with a **Session** / **Overall** toggle:
   - Runs, Hunllef Enters, Enters Per Hour (one decimal) and Average Enter
   - T1/No Arm: how many enters had T1 armour vs no armour, e.g. `5/12`
-  - Resets, and Kills with the share of enters that ended in one, e.g. `6 (67%)`
+  - Kills, with the share of enters that ended in one, e.g. `6 (67%)`
   - **Session:** Session Time, with **(paused)** in red while the clock is paused, and a **Reset Session** button
   - **Overall:** every saved run, and Play Time added up across all sessions. Overall Enters Per Hour only counts enters made since play time started being tracked, since older runs have no play time.
 - **Splits**, with **Main** / **Prep** / **Hunllef** tabs. Like paceman.gg's stats page, these count incomplete runs too. For each split: how many runs reached it (hover for %), with the average and best time.
   - **Main** holds what the Timer shows: Preparation, 50% and Finish, all from the start of the run.
   - **Prep** holds 1st Weapon, Demi Killed and the perfected weapons, then enters by armour (T1 Armour Enter, No Armour Enter; hover the count for the kill rate).
   - **Hunllef** holds the whole fight and its four quarters.
-- **Last Run:** result, final time, date, armour on entry and perfected weapons (e.g. `Perf Staff + Bow`), next to Prep, 75%, 50%, 25% and End coloured against your PB (hover for the gap). Splits the run didn't reach show `-`, so the box stays the same size whichever run is selected.
+- **Last Run:** result, final time, date, and exactly what you entered the Hunllef room with: the armour's tier and each weapon's (`Armour T1`, `Staff T2`, `Bow --`, `Halberd T3`; T1 basic, T2 attuned, T3 perfected; hover Armour for each piece), next to Prep, 75%, 50%, 25% and End coloured against your PB (hover for the gap). Next to each HP split is the time since the one before, the same quarters as the Hunllef tab, in whole seconds without rounding (`+46` for 46.8s; gold when it's your best ever for that quarter, hover for the exact time). Splits the run didn't reach show `-`, so the box stays the same size whichever run is selected.
+- **Personal Best:** your fastest completed run as a single row, the same as a Recent Runs row, so you can look back at it any time. Click it to show its splits above.
 - **Recent Runs:** the last 10 runs that reached the Hunllef room, each showing its enter time and armour (`2:18.6  T1` or `1:19.2  No Arm`) on the left, its finish time (or Died at Hunllef / Reset at Hunllef) on the right, and when it happened underneath (`Today 14:32`). Resets are left out of this list but still count in the split stats. Click a run to show it above, or right-click it and choose **Delete Run** to remove it for good (e.g. a test kill), from your PB, splits, averages and session stats.
 
 ## Development

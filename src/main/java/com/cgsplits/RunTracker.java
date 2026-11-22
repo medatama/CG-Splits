@@ -3,8 +3,10 @@ package com.cgsplits;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -68,6 +70,8 @@ public class RunTracker
 	/** 0 none, 1 basic, 2 attuned, 3 perfected. */
 	private int bestWeaponTier;
 	private final Set<String> armourSlots = new HashSet<>();
+	/** Weapons and armour held right now, by type ("Staff", "Helm"...), with their tier 1-3. */
+	private Map<String, Integer> gearNow = new LinkedHashMap<>();
 
 	/** Starts the timer the same tick the "entered Gauntlet" varbit flips (used by tests). */
 	public RunTracker()
@@ -157,6 +161,7 @@ public class RunTracker
 				{
 					current.setArmourAtEnter(Armour.classify(armourSlots.size(), bestWeaponTier));
 					current.setPerfectedAtEnter(perfectedWeapons());
+					current.setGearAtEnter(new LinkedHashMap<>(gearNow));
 					split(Milestone.BOSS_ROOM);
 					state = State.BOSS;
 				}
@@ -219,6 +224,8 @@ public class RunTracker
 			return;
 		}
 
+		// The list is everything held right now, so this is the exact gear at this moment
+		Map<String, Integer> gear = new LinkedHashMap<>();
 		for (String raw : itemNames)
 		{
 			String name = raw.toLowerCase(Locale.ROOT);
@@ -228,7 +235,9 @@ public class RunTracker
 			{
 				applyMode(modeFromName(name));
 				split(Milestone.FIRST_WEAPON);
-				bestWeaponTier = Math.max(bestWeaponTier, weaponTier(weapon.group(3)));
+				int tier = tier(weapon.group(3));
+				bestWeaponTier = Math.max(bestWeaponTier, tier);
+				gear.merge(capitalize(weapon.group(2)), tier, Math::max);
 				if ("perfected".equals(weapon.group(3)))
 				{
 					perfectedTypes.add(weapon.group(2));
@@ -241,8 +250,10 @@ public class RunTracker
 			{
 				applyMode(modeFromName(name));
 				armourSlots.add(armour.group(2));
+				gear.merge(capitalize(armour.group(2)), tier(armour.group(3)), Math::max);
 			}
 		}
+		gearNow = gear;
 
 		if (!perfectedTypes.isEmpty())
 		{
@@ -394,6 +405,7 @@ public class RunTracker
 		perfectedTypes.clear();
 		bestWeaponTier = 0;
 		armourSlots.clear();
+		gearNow = new LinkedHashMap<>();
 		ticksSinceFinish = 0;
 		diedThisRun = false;
 		state = State.PREP;
@@ -458,7 +470,13 @@ public class RunTracker
 		return weapons;
 	}
 
-	private static int weaponTier(String tier)
+	private static String capitalize(String type)
+	{
+		return Character.toUpperCase(type.charAt(0)) + type.substring(1);
+	}
+
+	/** Weapon or armour tier: 1 basic, 2 attuned, 3 perfected. */
+	private static int tier(String tier)
 	{
 		switch (tier)
 		{

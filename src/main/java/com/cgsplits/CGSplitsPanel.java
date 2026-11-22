@@ -69,7 +69,6 @@ class CGSplitsPanel extends PluginPanel
 	private final JLabel statAvgEnter;
 	private final JLabel statArmour;
 	private final JLabel statBurger;
-	private final JLabel statResets;
 	private final JLabel statKills;
 	private final JLabel statTimeName;
 	private final JLabel statTime;
@@ -113,7 +112,6 @@ class CGSplitsPanel extends PluginPanel
 		statAvgEnter = statRow("Average Enter")[1];
 		statArmour = statRow("T1/No Arm")[1];
 		statBurger = statRow(Armour.BURGER.getDisplayName())[1];
-		statResets = statRow("Resets")[1];
 		statKills = statRow("Kills")[1];
 		JLabel[] time = statRow("Session Time");
 		statTimeName = time[0];
@@ -262,7 +260,6 @@ class CGSplitsPanel extends PluginPanel
 		((JPanel) statEph.getParent()).setToolTipText("Enters per hour of session time");
 		statAvgEnter.setText(s.getEnters() > 0 ? TimeFormat.ticks(s.getAverageEnterTicks()) : "-");
 		statArmour.setText(s.entersWith(Armour.FULL) + "/" + s.entersWith(Armour.NONE));
-		statResets.setText(String.valueOf(s.getResets()));
 		statKills.setText(kills(s.getKills(), s.getEnters()));
 
 		// The burger row stays hidden until someone actually does one
@@ -299,7 +296,6 @@ class CGSplitsPanel extends PluginPanel
 		statEnters.setText(String.valueOf(enterCount));
 		statAvgEnter.setText(enterCount > 0 ? TimeFormat.ticks(enters.getAverageTicks()) : "-");
 		statArmour.setText(armourEnters(stats, Armour.FULL) + "/" + armourEnters(stats, Armour.NONE));
-		statResets.setText(String.valueOf(stats.getResets()));
 		statKills.setText(kills(stats.getCompletions(), enterCount));
 
 		RunStats.MilestoneStats burger = stats.getEnters().get(Armour.BURGER);
@@ -355,7 +351,7 @@ class CGSplitsPanel extends PluginPanel
 		content.add(header("Top 3"));
 		content.add(topThreeCard());
 
-		// Order: Stats (Session/Overall), Splits (Main/Prep/Hunllef), Last Run, Recent Runs
+		// Order: Stats (Session/Overall), Splits (Main/Prep/Hunllef), Last Run, Personal Best, Recent Runs
 		content.add(header("Stats"));
 		content.add(statsCard);
 		updateStats();
@@ -371,6 +367,15 @@ class CGSplitsPanel extends PluginPanel
 		else
 		{
 			content.add(lastRunCard(selected));
+		}
+
+		// Your fastest completed run, always here to look back at: a row like Recent Runs,
+		// click it to show its splits above
+		Run pb = runStore.getPersonalBest();
+		if (pb != null)
+		{
+			content.add(header("Personal Best"));
+			content.add(historyRow(pb));
 		}
 
 		// Only runs that made it into the Hunllef room; resets would just be noise here
@@ -454,10 +459,12 @@ class CGSplitsPanel extends PluginPanel
 		return card;
 	}
 
+	private static final String[] GEAR_ROWS = {"Armour", "Staff", "Bow", "Halberd"};
+
 	/**
-	 * Stacked so it fits half the panel width: result, time, date, armour and perfected weapons.
-	 * Always five lines, blank where there's nothing to show, so the card is the same height
-	 * whichever run is selected.
+	 * Stacked so it fits half the panel width: result, time, date, then the armour and each
+	 * weapon's tier on entering the Hunllef room. Always the same number of lines, blank where
+	 * there's nothing to show, so the card is the same height whichever run is selected.
 	 */
 	private JPanel runSummary(Run run)
 	{
@@ -466,34 +473,128 @@ class CGSplitsPanel extends PluginPanel
 		summary.add(label(resultText(run), resultColor(run), FontManager.getRunescapeBoldFont()));
 		summary.add(label(finalTime(run), Color.WHITE, FontManager.getRunescapeBoldFont()));
 		summary.add(label(DATE.format(Instant.ofEpochMilli(run.getStartedAt())), MUTED, FontManager.getRunescapeSmallFont()));
-		Armour armour = run.getArmourAtEnter();
-		summary.add(label(armour != null ? armour.getDisplayName() : " ", Color.WHITE, FontManager.getRunescapeSmallFont()));
-		summary.add(label(weaponsText(run), Color.WHITE, FontManager.getRunescapeSmallFont()));
+
+		String[] gear = gearText(run);
+		for (int i = 0; i < GEAR_ROWS.length; i++)
+		{
+			if (gear == null)
+			{
+				summary.add(label(" ", MUTED, FontManager.getRunescapeSmallFont()));
+				continue;
+			}
+			boolean none = "--".equals(gear[i]);
+			JPanel row = row(GEAR_ROWS[i], MUTED, gear[i], none ? MUTED : Color.WHITE, FontManager.getRunescapeSmallFont());
+			if (i == 0)
+			{
+				row.setToolTipText(armourTooltip(run));
+			}
+			summary.add(row);
+		}
+
 		JPanel top = new JPanel(new BorderLayout());
 		top.setOpaque(false);
 		top.add(summary, BorderLayout.NORTH);
 		return top;
 	}
 
-	/** "Perf Staff + Bow", "No Perfected", or blank for runs that didn't enter or predate this. */
-	private static String weaponsText(Run run)
+	/**
+	 * Armour, Staff, Bow and Halberd on entering the Hunllef room: "T1".."T3", or "--" for none.
+	 * Null for runs that never entered. Runs saved before every tier was recorded only know the
+	 * armour set and which weapons were perfected, so their other weapons show "?".
+	 */
+	static String[] gearText(Run run)
 	{
-		List<String> weapons = run.getPerfectedAtEnter();
-		if (weapons == null || !run.hasSplit(Milestone.BOSS_ROOM))
+		if (!run.hasSplit(Milestone.BOSS_ROOM))
 		{
-			return " ";
+			return null;
 		}
-		return weapons.isEmpty() ? "No Perfected" : "Perf " + String.join(" + ", weapons);
+		Map<String, Integer> gear = run.getGearAtEnter();
+		if (gear != null)
+		{
+			return new String[]{armourText(gear), tierText(gear.get("Staff")), tierText(gear.get("Bow")), tierText(gear.get("Halberd"))};
+		}
+
+		Armour armour = run.getArmourAtEnter();
+		List<String> perfected = run.getPerfectedAtEnter();
+		String[] text = new String[GEAR_ROWS.length];
+		text[0] = armour == null ? "?" : armour == Armour.NONE ? "--" : armour.getTag();
+		for (int i = 1; i < GEAR_ROWS.length; i++)
+		{
+			text[i] = perfected != null && perfected.contains(GEAR_ROWS[i]) ? "T3" : "?";
+		}
+		return text;
+	}
+
+	private static final String[] ARMOUR_PIECES = {"Helm", "Body", "Legs"};
+
+	/**
+	 * "T1" for a full set of one tier, "T2/T1/T1" (helm/body/legs) for a mixed set, "T1 (2/3)"
+	 * for a partial set at its lowest tier, "--" for none.
+	 */
+	static String armourText(Map<String, Integer> gear)
+	{
+		int pieces = 0;
+		int lowest = Integer.MAX_VALUE;
+		int highest = 0;
+		for (String piece : ARMOUR_PIECES)
+		{
+			Integer tier = gear.get(piece);
+			if (tier != null)
+			{
+				pieces++;
+				lowest = Math.min(lowest, tier);
+				highest = Math.max(highest, tier);
+			}
+		}
+		if (pieces == 0)
+		{
+			return "--";
+		}
+		if (pieces < ARMOUR_PIECES.length)
+		{
+			return "T" + lowest + " (" + pieces + "/3)";
+		}
+		if (lowest == highest)
+		{
+			return "T" + lowest;
+		}
+		return "T" + gear.get("Helm") + "/T" + gear.get("Body") + "/T" + gear.get("Legs");
+	}
+
+	private static String tierText(Integer tier)
+	{
+		return tier == null ? "--" : "T" + tier;
+	}
+
+	/** Each armour piece on hover, e.g. "Helm T1, Body T1, Legs --". */
+	private static String armourTooltip(Run run)
+	{
+		Map<String, Integer> gear = run.getGearAtEnter();
+		if (gear == null)
+		{
+			return "Armour on entering the Hunllef room";
+		}
+		List<String> parts = new ArrayList<>();
+		for (String piece : ARMOUR_PIECES)
+		{
+			parts.add(piece + " " + tierText(gear.get(piece)));
+		}
+		return String.join(", ", parts);
 	}
 
 	/** The splits shown for a single run, always all of them, with "-" for ones it didn't reach. */
 	private static final Milestone[] RUN_SPLITS = {
 		Milestone.BOSS_ROOM, Milestone.HUNLLEF_75, Milestone.HUNLLEF_50, Milestone.HUNLLEF_25, Milestone.HUNLLEF};
 	private static final String[] RUN_SPLIT_NAMES = {"Prep", "75%", "50%", "25%", "End"};
+	/** The segment ending at each of {@link #RUN_SPLITS}: the same quarters as the Hunllef tab. */
+	private static final Milestone[] RUN_SEGMENTS = {
+		null, Milestone.QUARTER_1, Milestone.QUARTER_2, Milestone.QUARTER_3, Milestone.QUARTER_4};
 
 	/**
-	 * Prep, the Hunllef's 75/50/25% HP and End, all timed from the start of the run. The time is
-	 * coloured against PB/best, with the exact gap on hover.
+	 * Prep, the Hunllef's 75/50/25% HP and End, all timed from the start of the run, coloured
+	 * against PB/best with the exact gap on hover. Next to each, the time since the split before
+	 * it, like the Hunllef tab's quarters but in whole seconds (+46.8 shows as +46), gold when it's
+	 * your best ever for that quarter.
 	 */
 	private JPanel splitsTable(Run run)
 	{
@@ -514,7 +615,7 @@ class CGSplitsPanel extends PluginPanel
 			Integer tick = run.splitTime(milestone);
 			if (tick == null)
 			{
-				addRow(table, i, name, cell("-", MUTED, SwingConstants.RIGHT));
+				addRow(table, i, name, cell("", MUTED, SwingConstants.RIGHT), cell("-", MUTED, SwingConstants.RIGHT));
 				continue;
 			}
 
@@ -535,9 +636,26 @@ class CGSplitsPanel extends PluginPanel
 			{
 				value.setToolTipText(TimeFormat.delta(tick - pbTick) + " vs PB");
 			}
-			addRow(table, i, name, value);
+			addRow(table, i, name, segmentCell(run, RUN_SEGMENTS[i], best), value);
 		}
 		return top;
+	}
+
+	/** "+46": time since the split before, in whole seconds; blank for Prep or a missing split. */
+	private JLabel segmentCell(Run run, Milestone segment, Map<Milestone, Integer> best)
+	{
+		Integer ticks = segment == null ? null : run.splitTime(segment);
+		JLabel cell = cell(ticks == null ? "" : "+" + TimeFormat.wholeSeconds(ticks), Color.WHITE, SwingConstants.RIGHT);
+		if (ticks != null)
+		{
+			Integer bestTicks = best.get(segment);
+			if (bestTicks != null && ticks <= bestTicks)
+			{
+				cell.setForeground(config.bestColor());
+			}
+			cell.setToolTipText(segment.getDisplayName() + "% HP: +" + TimeFormat.ticks(ticks));
+		}
+		return cell;
 	}
 
 	/** Segments are shown as "+40.8" to read as time added after the split before them. */
