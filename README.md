@@ -30,7 +30,7 @@ Times under a minute are shown without minutes (`6.0`, not `0:06.0`).
 
 ## On-screen boxes
 
-- **Timer:** **Preparation:**, optionally **50%:**, and **Finish:**, all timed from the start of the run and shown only while you're inside the instance. The colours follow **Set Threshold** (below). Turn it off with **Show Timer**. **Show 50% HP Split** adds the time from entering the room to the Hunllef reaching half health. **Timer Precision** switches between live ticks (`6.0`, `6.6`, `7.2`) and seconds (`6`, `7`, `8`). Prep counts up until you enter the Hunllef room; Finish appears in the boss room and stops when the Hunllef dies.
+- **Timer:** **Preparation:**, optionally **75%:**, **50%:** and **25%:**, and **Finish:**, all timed from the start of the run and shown only while you're inside the instance. The colours follow **Set Threshold** (below). Turn it off with **Show Timer**. **Show 75% HP Split**, **Show 50% HP Split** and **Show 25% HP Split** each add a line with the time until the Hunllef reached that much health, shown once it does. **Timer Precision** switches between live ticks (`6.0`, `6.6`, `7.2`) and seconds (`6`, `7`, `8`). Prep counts up until you enter the Hunllef room; Finish appears in the boss room and stops when the Hunllef dies.
 - **Session:** EPH (shown without decimals, not rounded) and AVG by default. Under the **Session Overlay** settings you can also turn on Hunllef Enters, T1/No Arm (e.g. `5/12`), Resets and Session Time. It shows while you're in the instance or the Prifddinas Gauntlet lobby. Turn it off with **Show Session Overlay**. Hold Alt and drag either box to move it.
 
 The session clock that EPH is based on keeps running between runs, so quick resets through the lobby count as play time. If you stay outside the instance for more than 10 ticks (AFK, banking, logged out) it pauses, and the sidebar shows **(paused)** in red until your next run.
@@ -45,7 +45,7 @@ The hourglass icon in the sidebar opens the tab below. You can hide it with the 
   - **Session:** Session Time, with **(paused)** in red while the clock is paused, and a **Reset Session** button
   - **Overall:** every saved run, and Play Time added up across all sessions. Overall Enters Per Hour only counts enters made since play time started being tracked, since older runs have no play time.
 - **Splits**, with **Main** / **Prep** / **Hunllef** tabs. Like paceman.gg's stats page, these count incomplete runs too. For each split: how many runs reached it (hover for %), with the average and best time.
-  - **Main** holds what the Timer shows: Preparation, 50% and Finish, all from the start of the run.
+  - **Main** holds what the Timer shows: Preparation, 75%, 50%, 25% and Finish, all from the start of the run.
   - **Prep** holds 1st Weapon, Demi Killed and the perfected weapons, then enters by armour (T1 Armour Enter, No Armour Enter; hover the count for the kill rate).
   - **Hunllef** holds the whole fight and its four quarters.
 - **Last Run:** result, final time, date, and exactly what you entered the Hunllef room with: the armour's tier and each weapon's (`Armour T1`, `Staff T2`, `Bow --`, `Halberd T3`; T1 basic, T2 attuned, T3 perfected; hover Armour for each piece), next to Prep, 75%, 50%, 25% and End coloured against your PB (hover for the gap). Next to each HP split is the time since the one before, the same quarters as the Hunllef tab, in whole seconds without rounding (`+46` for 46.8s; gold when it's your best ever for that quarter, hover for the exact time). Splits the run didn't reach show `-`, so the box stays the same size whichever run is selected.
@@ -78,8 +78,8 @@ The **Set Threshold** settings section picks what the Timer's colours compare ag
 | Compare Against | Targets |
 |---|---|
 | **Personal** (default) | Your PB run's splits. Gold marks your best-ever time at that split. |
-| **Custom** | The times you type into **Custom Preparation** and **Custom 50%** (`1:50`, `1:50.4` or plain seconds like `58`). A blank box means no target for that split. Finish has no custom target. |
-| **World Record** | The current world record. |
+| **Custom** | The times you type into **Custom Preparation**, **Custom 75%**, **Custom 50%** and **Custom 25%** (`1:50`, `1:50.4` or plain seconds like `58`). A blank box means no target for that split. Finish has no custom target. |
+| **World Record** | The current world record. It has no 75% or 25% times, so those lines stay white. |
 
 A reached split turns green if it beat the target and red if it didn't. While a split is still counting, it turns red as soon as it passes the target, so you can see you're behind before you get there.
 

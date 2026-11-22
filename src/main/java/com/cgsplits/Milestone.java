@@ -38,11 +38,13 @@ public enum Milestone
 	/** The Hunllef died: the run's total time. */
 	HUNLLEF("Finish", true, false),
 
-	/** Recorded HP thresholds that the quarters are built from. Shown via the quarters. */
-	HUNLLEF_75("75% HP", false, false),
-	/** Shown as the "50%" split, timed from the start of the run like on the Timer. */
+	/**
+	 * Recorded HP thresholds that the quarters are built from, each also shown as a Main split
+	 * ("75%", "50%", "25%") timed from the start of the run like on the Timer.
+	 */
+	HUNLLEF_75("75%", true, false),
 	HUNLLEF_50("50%", true, false),
-	HUNLLEF_25("25% HP", false, false),
+	HUNLLEF_25("25%", true, false),
 
 	// Older versions split on each demi-boss. Kept only so those run files still load;
 	// RunStore folds them into DEMIS.
@@ -57,9 +59,9 @@ public enum Milestone
 	/** Listed indented under the Hunllef fight. */
 	private final boolean subSplit;
 
-	/** The splits the in-raid Timer shows, listed under "Splits" in the sidebar. */
+	/** Preparation, the Hunllef's 75/50/25% HP and Finish, listed under the "Main" tab. */
 	public static final List<Milestone> MAIN = Collections.unmodifiableList(Arrays.asList(
-		BOSS_ROOM, HUNLLEF_50, HUNLLEF));
+		BOSS_ROOM, HUNLLEF_75, HUNLLEF_50, HUNLLEF_25, HUNLLEF));
 
 	/** Prep milestones, listed under the "Prep" tab of the sidebar's splits card. */
 	public static final List<Milestone> PREP = Collections.unmodifiableList(Arrays.asList(
