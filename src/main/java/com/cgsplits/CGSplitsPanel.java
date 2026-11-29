@@ -6,7 +6,6 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Cursor;
-import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -348,9 +347,6 @@ class CGSplitsPanel extends PluginPanel
 
 		content.removeAll();
 
-		content.add(header("Top 3"));
-		content.add(topThreeCard());
-
 		// Order: Stats (Session/Overall), Splits (Main/Prep/Hunllef), Last Run, Personal Best, Recent Runs
 		content.add(header("Stats"));
 		content.add(statsCard);
@@ -402,52 +398,6 @@ class CGSplitsPanel extends PluginPanel
 
 		content.revalidate();
 		content.repaint();
-	}
-
-	private static final Color[] PODIUM = {new Color(0xFFD700), new Color(0xC0C0C0), new Color(0xCD7F32)};
-
-	/** The fastest three, in gold, silver and bronze; edit {@link WorldRecord#TOP_3} when it changes. */
-	private JPanel topThreeCard()
-	{
-		JPanel card = card(new DynamicGridLayout(0, 1, 0, 3));
-		for (int i = 0; i < WorldRecord.TOP_3.length && i < PODIUM.length; i++)
-		{
-			String name = WorldRecord.TOP_3[i][0];
-			String time = WorldRecord.TOP_3[i][1];
-			boolean empty = name == null || name.trim().isEmpty();
-			// Empty places still show, as "2. -", so the podium is always complete
-			if (empty)
-			{
-				name = "-";
-				time = "";
-			}
-			// "1. rawr simon ... (T1 Prep) 3:57.0": name on the left in bold podium colour; the armour
-			// tag sits small, plain and grey just before the time
-			String tag = !empty && WorldRecord.TOP_3[i].length > 2 ? WorldRecord.TOP_3[i][2] : "";
-			JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-			right.setOpaque(false);
-			if (tag != null && !tag.trim().isEmpty())
-			{
-				JLabel tagLabel = label("(" + tag.trim() + ")", MUTED, FontManager.getRunescapeSmallFont());
-				tagLabel.setBorder(new EmptyBorder(0, 0, 0, 6));
-				right.add(tagLabel);
-			}
-			right.add(label(time, PODIUM[i], FontManager.getRunescapeBoldFont()));
-			JPanel row = new JPanel(new BorderLayout(6, 0));
-			row.setOpaque(false);
-			row.add(label((i + 1) + ". " + name, PODIUM[i], FontManager.getRunescapeBoldFont()), BorderLayout.WEST);
-			row.add(right, BorderLayout.EAST);
-			// Hover any place for its splits, e.g. "Preparation 1:30.6, Hunllef 2:28.2, Finish 3:58.8"
-			String[] entry = WorldRecord.TOP_3[i];
-			String prep = entry.length > 3 ? entry[3] : "";
-			String fight = entry.length > 4 ? entry[4] : "";
-			if (!empty && !prep.isEmpty() && !fight.isEmpty())
-			{
-				row.setToolTipText("Preparation " + prep + ", Hunllef " + fight + ", Finish " + time);
-			}
-			card.add(row);
-		}
-		return card;
 	}
 
 	/** Result on the left, that run's splits on the right. */

@@ -232,20 +232,13 @@ public class SessionTrackerTest
 	}
 
 	@Test
-	public void parsesTypedTimesAndWorldRecord()
+	public void parsesTypedTimes()
 	{
 		assertEquals(Integer.valueOf(170), TimeFormat.parseUserTime("1:42"));   // 102s
 		assertEquals(Integer.valueOf(171), TimeFormat.parseUserTime(" 1:42.6 "));
 		assertEquals(Integer.valueOf(97), TimeFormat.parseUserTime("58"));      // plain seconds
 		assertNull(TimeFormat.parseUserTime(""));
 		assertNull(TimeFormat.parseUserTime("fast"));
-
-		assertEquals(Integer.valueOf(170), WorldRecord.ticks(Milestone.BOSS_ROOM)); // 1:42
-		assertEquals(Integer.valueOf(395), WorldRecord.ticks(Milestone.HUNLLEF));   // 3:57
-		// The WR's prep plus its fight time is its overall time
-		assertEquals(WorldRecord.ticks(Milestone.HUNLLEF),
-			Integer.valueOf(WorldRecord.ticks(Milestone.BOSS_ROOM) + WorldRecord.ticks(Milestone.HUNLLEF_FIGHT)));
-		assertNull(WorldRecord.ticks(Milestone.DEMIS));
 	}
 
 	@Test

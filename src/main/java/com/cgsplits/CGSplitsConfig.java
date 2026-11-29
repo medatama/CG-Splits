@@ -177,7 +177,7 @@ public interface CGSplitsConfig extends Config
 	@ConfigItem(
 		keyName = "paceComparison",
 		name = "Compare Against",
-		description = "Personal: your PB's splits. Custom: the times below. World Record: the current WR",
+		description = "Personal: your PB's splits. Custom: the times below",
 		position = 15,
 		section = paceSection
 	)

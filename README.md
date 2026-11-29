@@ -79,12 +79,7 @@ The **Set Threshold** settings section picks what the Timer's colours compare ag
 |---|---|
 | **Personal** (default) | Your PB run's splits. Gold marks your best-ever time at that split. |
 | **Custom** | The times you type into **Custom Preparation**, **Custom 75%**, **Custom 50%** and **Custom 25%** (`1:50`, `1:50.4` or plain seconds like `58`). A blank box means no target for that split. Finish has no custom target. |
-| **World Record** | The current world record. It has no 75% or 25% times, so those lines stay white. |
 
 A reached split turns green if it beat the target and red if it didn't. While a split is still counting, it turns red as soon as it passes the target, so you can see you're behind before you get there.
 
 Turn on **Show Gap** (off by default) to also show how far ahead or behind the target each split is, e.g. `4:41.4 (-3.0)`. While a split is still counting, the gap appears once you're behind.
-
-## Top 3 and World Record
-
-The sidebar opens with a **Top 3** list in gold, silver and bronze; hover a place for its splits. Both live in `src/main/java/com/cgsplits/WorldRecord.java`: edit `TOP_3` when the leaderboard changes (name, overall time, an optional armour tag like `T1 Prep`, and optional preparation and Hunllef times shown when you hover the place; a blank name shows as `-`), and the WR times when there's a new record. The **World Record** threshold uses the same file. Rebuild after editing.

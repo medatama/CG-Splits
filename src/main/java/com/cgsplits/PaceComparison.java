@@ -9,9 +9,7 @@ public enum PaceComparison
 	/** Your personal best run's splits; gold marks your best ever. */
 	PERSONAL("Personal"),
 	/** Times you type into the settings. */
-	CUSTOM("Custom"),
-	/** The current world record, see {@link WorldRecord}. */
-	WORLD_RECORD("World Record");
+	CUSTOM("Custom");
 
 	private final String name;
 

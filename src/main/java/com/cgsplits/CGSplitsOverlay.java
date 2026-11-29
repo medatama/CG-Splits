@@ -13,8 +13,8 @@ import net.runelite.client.ui.overlay.components.TitleComponent;
  * The on-screen timer: Preparation, optionally 75%, 50% and 25%, and Finish, all timed from the start of the
  * run and shown only while inside the instance.
  *
- * Colours compare each split against a target picked in the settings (your PB, your own custom
- * times, or the world record): green once reached under the target, red once over it. A live
+ * Colours compare each split against a target picked in the settings (your PB or your own custom
+ * times): green once reached under the target, red once over it. A live
  * time turns red as soon as it passes the target, so you see you're behind before the split.
  * With Personal, gold marks your best ever time at that split.
  */
@@ -139,8 +139,6 @@ class CGSplitsOverlay extends OverlayPanel
 					default:
 						return null;
 				}
-			case WORLD_RECORD:
-				return WorldRecord.ticks(milestone);
 			default:
 				Run pb = runStore.getPersonalBest();
 				return pb != null ? pb.getSplits().get(milestone) : null;
