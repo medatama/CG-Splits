@@ -59,8 +59,8 @@ import net.runelite.client.ui.PluginPanel;
 /**
  * Sidebar tab, in two views. Run Overview (shown first): the last (or selected) run's splits, your
  * PB, pinned runs and every logged run, filtered and sorted. Stats: paceman-style stats and splits
- * across every run, including incomplete ones. Every section but the selected run can be folded
- * from its right-click menu, and stays folded after a restart.
+ * across every run, including incomplete ones. Pinned and Logged Runs can be folded from their
+ * title's right-click menu, and stay folded after a restart.
  */
 class CGSplitsPanel extends PluginPanel
 {
@@ -431,19 +431,14 @@ class CGSplitsPanel extends PluginPanel
 		}
 		else
 		{
-			// Stats (Session/Overall), then Splits (Main/Prep/Hunllef)
-			content.add(sectionHeader("Stats", "stats", null));
-			if (!isCollapsed("stats"))
-			{
-				content.add(statsCard);
-			}
+			// Stats (Session/Overall), then Splits (Main/Prep/Hunllef); always shown, it's all
+			// this tab has
+			content.add(header("Stats"));
+			content.add(statsCard);
 			updateStats();
 
-			content.add(sectionHeader("Splits", "splits", null));
-			if (!isCollapsed("splits"))
-			{
-				content.add(splitsCard(runStore.getStats()));
-			}
+			content.add(header("Splits"));
+			content.add(splitsCard(runStore.getStats()));
 		}
 
 		content.revalidate();

@@ -41,7 +41,7 @@ Turn on **Screenshot Completions** (off by default) to save a screenshot the mom
 
 ## Sidebar
 
-The hourglass icon in the sidebar opens the tab below. You can hide it with the **Show Sidebar Tab** option. It has two views, **Run Overview** (shown first) and **Stats**, picked at the top. Right-click a section's title to hide or show it (all but Personal Best and the run box); hidden sections stay hidden after a restart.
+The hourglass icon in the sidebar opens the tab below. You can hide it with the **Show Sidebar Tab** option. It has two views, **Run Overview** (shown first) and **Stats**, picked at the top. Right-click the Pinned or Logged Runs title to hide or show that section; hidden sections stay hidden after a restart.
 
 ### Run Overview
 
