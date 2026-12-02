@@ -162,7 +162,7 @@ public class RunStoreFilesTest
 	}
 
 	/** RuneLite only hands plugins a Filepath for their own folder; tests make one for a temp folder. */
-	private static Filepath filepath(Path path) throws Exception
+	static Filepath filepath(Path path) throws Exception
 	{
 		Constructor<Filepath> constructor = Filepath.class.getDeclaredConstructor(Path.class, Path.class);
 		constructor.setAccessible(true);

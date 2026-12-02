@@ -8,10 +8,19 @@ import com.google.gson.Gson;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import org.junit.After;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 public class RunStoreTest
 {
+	/**
+	 * The store saves into a temporary folder. Without one it logs "data folder not set up",
+	 * and tests share RuneLite's client.log, so that would look like the game failed to save.
+	 */
+	@Rule
+	public TemporaryFolder folder = new TemporaryFolder();
+
 	private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
 
 	@After
@@ -34,9 +43,10 @@ public class RunStoreTest
 	}
 
 	@Test
-	public void deletedRunNoLongerCounts()
+	public void deletedRunNoLongerCounts() throws Exception
 	{
 		RunStore store = new RunStore(new Gson(), executor);
+		store.load(RunStoreFilesTest.filepath(folder.getRoot().toPath()));
 		Run real = completed(1000, 450, 180);
 		Run test = completed(2000, 400, 100); // a faster test kill
 		store.save(real);
