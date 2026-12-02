@@ -9,8 +9,13 @@ import java.awt.Cursor;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.Polygon;
+import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.Instant;
@@ -22,33 +27,50 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import javax.inject.Inject;
 import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.JSeparator;
+import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.DynamicGridLayout;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
 
 /**
- * Sidebar tab: the last (or selected) run's splits, paceman-style stats across every run
- * including incomplete ones, and a clickable list of recent runs.
+ * Sidebar tab, in two views. Run Overview (shown first): the last (or selected) run's splits, your
+ * PB, pinned runs and every logged run, filtered and sorted. Stats: paceman-style stats and splits
+ * across every run, including incomplete ones. Every section but the selected run can be folded
+ * from its right-click menu, and stays folded after a restart.
  */
 class CGSplitsPanel extends PluginPanel
 {
-	private static final int RECENT_RUNS = 10;
+	/** Logged Runs shown per page. */
+	private static final int RECENT_PAGE = 10;
+	/** The line between T1 / No armour / erm and T2 / T3 in the armour dropdown. */
+	private static final Object SEPARATOR = new Object();
+	private static final String COLLAPSED_KEY = "collapsed_";
 	private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
-	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, HH:mm").withZone(ZoneId.systemDefault());
+	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d/yyyy, HH:mm").withZone(ZoneId.systemDefault());
 	private static final Color MUTED = ColorScheme.LIGHT_GRAY_COLOR.darker();
 	private static final Color FAILED = new Color(0xFF8C42);
 
@@ -67,7 +89,7 @@ class CGSplitsPanel extends PluginPanel
 	private final JLabel statEph;
 	private final JLabel statAvgEnter;
 	private final JLabel statArmour;
-	private final JLabel statBurger;
+	private final JLabel statErm;
 	private final JLabel statKills;
 	private final JLabel statTimeName;
 	private final JLabel statTime;
@@ -84,13 +106,47 @@ class CGSplitsPanel extends PluginPanel
 	private Run selected;
 	private long newestSeen;
 
+	private final ConfigManager configManager;
+	/** Stats / Run Overview, at the top of the panel. */
+	private final JPanel viewTabs = new JPanel(new GridLayout(1, 2));
+	private final JLabel statsViewTab;
+	private final JLabel runsViewTab;
+	/** Showing Run Overview (the first tab) rather than Stats. */
+	private boolean showRuns = true;
+	/** How Logged Runs are ordered; like the filter, back to newest first after a restart. */
+	private JComboBox<RunSort> sortBox;
+	private JPanel sortRow;
+
+	// Logged Runs filter: built once, so what's typed survives the panel being rebuilt
+	private final RunFilter filter = new RunFilter();
+	private JPanel filterCard;
+	private JComboBox<Object> armourBox;
+	private final JCheckBox[] weaponBoxes = new JCheckBox[RunFilter.WEAPONS.length];
+	private JTextField prepField;
+	private JTextField finishField;
+	private JLabel filterError;
+	private JLabel filterCount;
+	/** "Filter" / "Filter (2)" on the Logged Runs header; replaced each rebuild. */
+	private JLabel filterLink;
+	private boolean filterOpen;
+	/** Set while Clear resets the controls, so they don't each re-filter the list. */
+	private boolean clearingFilter;
+	/** The logged runs themselves, rebuilt on their own when the filter changes. */
+	private final JPanel recentList = new JPanel(new DynamicGridLayout(0, 1, 0, 2));
+	/** Which page of Logged Runs is showing, from 0. */
+	private int recentPage;
+	/** The run box's title ("Last Run" and the date) and the box, swapped on their own when a run is clicked. */
+	private JComponent runBoxTitle;
+	private JComponent runBox;
+
 	@Inject
-	CGSplitsPanel(RunStore runStore, CGSplitsConfig config, CGSplitsPlugin plugin)
+	CGSplitsPanel(RunStore runStore, CGSplitsConfig config, CGSplitsPlugin plugin, ConfigManager configManager)
 	{
 		this.runStore = runStore;
 		this.config = config;
 		this.plugin = plugin;
 		this.session = plugin.getSession();
+		this.configManager = configManager;
 
 		setBorder(new EmptyBorder(10, 10, 10, 10));
 		setLayout(new BorderLayout());
@@ -110,7 +166,7 @@ class CGSplitsPanel extends PluginPanel
 		statEph = statRow("Enters Per Hour")[1];
 		statAvgEnter = statRow("Average Enter")[1];
 		statArmour = statRow("T1/No Arm")[1];
-		statBurger = statRow(Armour.BURGER.getDisplayName())[1];
+		statErm = statRow(Armour.ERM.getDisplayName())[1];
 		statKills = statRow("Kills")[1];
 		JLabel[] time = statRow("Session Time");
 		statTimeName = time[0];
@@ -143,7 +199,26 @@ class CGSplitsPanel extends PluginPanel
 		});
 		sessionTimer.start();
 
+		viewTabs.setOpaque(false);
+		statsViewTab = tab("Stats", () -> showView(false));
+		runsViewTab = tab("Run Overview", () -> showView(true));
+		for (JLabel view : new JLabel[]{runsViewTab, statsViewTab})
+		{
+			view.setFont(FontManager.getRunescapeBoldFont());
+			viewTabs.add(view);
+		}
+
+		recentList.setOpaque(false);
+		buildFilterCard();
+		buildSortRow();
+
 		updateStats();
+		refresh();
+	}
+
+	private void showView(boolean runs)
+	{
+		showRuns = runs;
 		refresh();
 	}
 
@@ -261,10 +336,10 @@ class CGSplitsPanel extends PluginPanel
 		statArmour.setText(s.entersWith(Armour.FULL) + "/" + s.entersWith(Armour.NONE));
 		statKills.setText(kills(s.getKills(), s.getEnters()));
 
-		// The burger row stays hidden until someone actually does one
-		SessionTracker.EnterStats burger = s.getByArmour().get(Armour.BURGER);
-		statBurger.setText(burger == null ? "-" : TimeFormat.ticks(burger.getAverageTicks()) + " (" + burger.getCount() + ")");
-		statBurger.getParent().setVisible(burger != null);
+		// The erm row stays hidden until someone actually does one
+		SessionTracker.EnterStats erm = s.getByArmour().get(Armour.ERM);
+		statErm.setText(erm == null ? "-" : TimeFormat.ticks(erm.getAverageTicks()) + " (" + erm.getCount() + ")");
+		statErm.getParent().setVisible(erm != null);
 
 		statTimeName.setText("Session Time");
 		((JPanel) statTime.getParent()).setToolTipText("Counts between runs too, but pauses after "
@@ -297,9 +372,9 @@ class CGSplitsPanel extends PluginPanel
 		statArmour.setText(armourEnters(stats, Armour.FULL) + "/" + armourEnters(stats, Armour.NONE));
 		statKills.setText(kills(stats.getCompletions(), enterCount));
 
-		RunStats.MilestoneStats burger = stats.getEnters().get(Armour.BURGER);
-		statBurger.setText(burger == null ? "-" : TimeFormat.ticks(burger.getAverageTicks()) + " (" + burger.getCount() + ")");
-		statBurger.getParent().setVisible(burger != null);
+		RunStats.MilestoneStats erm = stats.getEnters().get(Armour.ERM);
+		statErm.setText(erm == null ? "-" : TimeFormat.ticks(erm.getAverageTicks()) + " (" + erm.getCount() + ")");
+		statErm.getParent().setVisible(erm != null);
 
 		// EPH only counts enters made while play time was being tracked; older runs have no play time
 		PlayTime playTime = session.overall(System.currentTimeMillis());
@@ -346,53 +421,28 @@ class CGSplitsPanel extends PluginPanel
 		}
 
 		content.removeAll();
+		styleTab(statsViewTab, !showRuns);
+		styleTab(runsViewTab, showRuns);
+		content.add(viewTabs);
 
-		// Order: Stats (Session/Overall), Splits (Main/Prep/Hunllef), Last Run, Personal Best, Recent Runs
-		content.add(header("Stats"));
-		content.add(statsCard);
-		updateStats();
-
-		content.add(header("Splits"));
-		content.add(splitsCard(runStore.getStats()));
-
-		content.add(header(runs.isEmpty() || selected == runs.get(0) ? "Last Run" : "Selected Run"));
-		if (selected == null)
+		if (showRuns)
 		{
-			content.add(muted("No runs yet. Enter the Corrupted Gauntlet to start one."));
+			addRunOverview(runs);
 		}
 		else
 		{
-			content.add(lastRunCard(selected));
-		}
-
-		// Your fastest completed run, always here to look back at: a row like Recent Runs,
-		// click it to show its splits above
-		Run pb = runStore.getPersonalBest();
-		if (pb != null)
-		{
-			content.add(header("Personal Best"));
-			content.add(historyRow(pb));
-		}
-
-		// Only runs that made it into the Hunllef room; resets would just be noise here
-		List<Run> entered = new ArrayList<>();
-		for (Run run : runs)
-		{
-			if (run.hasSplit(Milestone.BOSS_ROOM))
+			// Stats (Session/Overall), then Splits (Main/Prep/Hunllef)
+			content.add(sectionHeader("Stats", "stats", null));
+			if (!isCollapsed("stats"))
 			{
-				entered.add(run);
-				if (entered.size() == RECENT_RUNS)
-				{
-					break;
-				}
+				content.add(statsCard);
 			}
-		}
-		if (!entered.isEmpty())
-		{
-			content.add(header("Recent Runs"));
-			for (Run run : entered)
+			updateStats();
+
+			content.add(sectionHeader("Splits", "splits", null));
+			if (!isCollapsed("splits"))
 			{
-				content.add(historyRow(run));
+				content.add(splitsCard(runStore.getStats()));
 			}
 		}
 
@@ -400,55 +450,666 @@ class CGSplitsPanel extends PluginPanel
 		content.repaint();
 	}
 
-	/** Result on the left, that run's splits on the right. */
+	/** Personal Best, the selected run, Pinned, then Logged Runs with its sort and filter. */
+	private void addRunOverview(List<Run> runs)
+	{
+		// Your fastest completed run, always at the top, its time in the best colour
+		content.add(header("Personal Best"));
+		Run pb = runStore.getPersonalBest();
+		content.add(pb == null ? muted("No completed runs yet.") : historyRow(pb, config.bestColor()));
+
+		runBoxTitle = runHeader(runs.isEmpty() || selected == runs.get(0) ? "Last Run" : "Selected Run", selected);
+		runBox = selected == null ? muted("No runs yet. Enter the Corrupted Gauntlet to start one.") : lastRunCard(selected);
+		content.add(runBoxTitle);
+		content.add(runBox);
+
+		content.add(sectionHeader("Pinned", "pinned", null));
+		if (!isCollapsed("pinned"))
+		{
+			List<Run> pinned = runStore.getPinned();
+			if (pinned.isEmpty())
+			{
+				content.add(muted("Right-click a run and pick Pin Run to keep it here."));
+			}
+			for (Run run : pinned)
+			{
+				content.add(historyRow(run, null));
+			}
+		}
+
+		filterLink = new JLabel();
+		filterLink.setFont(FontManager.getRunescapeSmallFont());
+		filterLink.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		filterLink.setToolTipText("Filter Logged Runs by gear and times");
+		filterLink.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mousePressed(MouseEvent e)
+			{
+				if (SwingUtilities.isLeftMouseButton(e))
+				{
+					toggleFilter();
+				}
+			}
+		});
+		content.add(sectionHeader("Logged Runs", "logged", filterLink));
+		if (!isCollapsed("logged"))
+		{
+			content.add(sortRow);
+			if (filterOpen)
+			{
+				content.add(filterCard);
+			}
+			content.add(recentList);
+		}
+		refreshRecent();
+	}
+
+	/**
+	 * Shows or hides the filter card on its own, just above the list. Rebuilding the whole panel
+	 * for this threw away and recreated every section and row (and saved the folded state to the
+	 * config), which made the sidebar flicker.
+	 */
+	private void toggleFilter()
+	{
+		filterOpen = !filterOpen;
+		int listIndex = content.getComponentZOrder(recentList);
+		if (listIndex < 0)
+		{
+			// Logged Runs is folded away, so the list isn't on screen: unfold it to show the filter
+			if (filterOpen)
+			{
+				setCollapsed("logged", false);
+				refresh();
+			}
+			else
+			{
+				styleFilterLink();
+			}
+			return;
+		}
+
+		if (filterOpen)
+		{
+			content.add(filterCard, listIndex);
+		}
+		else
+		{
+			content.remove(filterCard);
+		}
+		styleFilterLink();
+		content.revalidate();
+		content.repaint();
+	}
+
+	/** "Filter", or "Filter (2)" with two filters set; orange while it's open or filtering. */
+	private void styleFilterLink()
+	{
+		if (filterLink != null)
+		{
+			int active = filter.activeCount();
+			filterLink.setText(active == 0 ? "Filter" : "Filter (" + active + ")");
+			filterLink.setForeground(active > 0 || filterOpen ? ColorScheme.BRAND_ORANGE : ColorScheme.LIGHT_GRAY_COLOR);
+		}
+	}
+
+	/** "Sort" and its dropdown, above Logged Runs. */
+	private void buildSortRow()
+	{
+		sortBox = new JComboBox<>(RunSort.values());
+		sortBox.setFont(FontManager.getRunescapeSmallFont());
+		sortBox.setFocusable(false);
+		sortBox.setPreferredSize(new Dimension(140, 20));
+		sortBox.setToolTipText("Order of the runs below");
+		sortBox.addActionListener(e -> filterChanged());
+		sortRow = labelled("Sort", sortBox);
+	}
+
+	/**
+	 * Logged runs that entered the Hunllef room (resets would just be noise), filtered and sorted,
+	 * a page at a time. Rebuilt on its own when the filter changes, so typing isn't interrupted.
+	 */
+	private void refreshRecent()
+	{
+		int total = 0;
+		List<Run> matching = new ArrayList<>();
+		for (Run run : runStore.getRuns())
+		{
+			if (run.hasSplit(Milestone.BOSS_ROOM))
+			{
+				total++;
+				if (filter.matches(run))
+				{
+					matching.add(run);
+				}
+			}
+		}
+
+		matching = ((RunSort) sortBox.getSelectedItem()).sort(matching);
+
+		int active = filter.activeCount();
+		filterCount.setText(active == 0 ? total + " runs" : matching.size() + " of " + total + " runs match");
+		styleFilterLink();
+
+		recentList.removeAll();
+		if (matching.isEmpty())
+		{
+			recentList.add(muted(total == 0 ? "No runs have entered the Hunllef room yet." : "No runs match the filter."));
+		}
+		// One page at a time, so the list stays short under the selected run; the page is kept
+		// when a run is clicked, and pulled back in range if runs were deleted
+		int pages = Math.max(1, (matching.size() + RECENT_PAGE - 1) / RECENT_PAGE);
+		recentPage = Math.max(0, Math.min(recentPage, pages - 1));
+		int from = recentPage * RECENT_PAGE;
+		for (int i = from; i < Math.min(from + RECENT_PAGE, matching.size()); i++)
+		{
+			recentList.add(historyRow(matching.get(i), null));
+		}
+		if (pages > 1)
+		{
+			recentList.add(pager(pages));
+		}
+		recentList.revalidate();
+		recentList.repaint();
+	}
+
+	/** [First] [<] Page 2 of 30 [>] [Last], under Logged Runs. */
+	private JPanel pager(int pages)
+	{
+		JPanel pager = new JPanel(new BorderLayout(4, 0));
+		pager.setOpaque(false);
+		pager.setBorder(new EmptyBorder(4, 0, 0, 0));
+
+		boolean back = recentPage > 0;
+		boolean forward = recentPage < pages - 1;
+		JPanel left = new JPanel(new GridLayout(1, 2, 3, 0));
+		left.setOpaque(false);
+		left.add(pageButton("First", null, 0, back));
+		left.add(pageButton(null, Arrow.Direction.LEFT, recentPage - 1, back));
+		JPanel right = new JPanel(new GridLayout(1, 2, 3, 0));
+		right.setOpaque(false);
+		right.add(pageButton(null, Arrow.Direction.RIGHT, recentPage + 1, forward));
+		right.add(pageButton("Last", null, pages - 1, forward));
+
+		JLabel where = label("Page " + (recentPage + 1) + " of " + pages, Color.WHITE, FontManager.getRunescapeSmallFont());
+		where.setHorizontalAlignment(SwingConstants.CENTER);
+		pager.add(left, BorderLayout.WEST);
+		pager.add(where, BorderLayout.CENTER);
+		pager.add(right, BorderLayout.EAST);
+		return pager;
+	}
+
+	/**
+	 * A boxed page button showing {@code text} or an arrow. Greyed out and unclickable when
+	 * there's nowhere to go, e.g. the left arrow on page 1; lights up under the mouse otherwise.
+	 */
+	private JLabel pageButton(String text, Arrow.Direction arrow, int page, boolean enabled)
+	{
+		Color color = enabled ? Color.WHITE : MUTED;
+		JLabel button = label(text == null ? "" : text, color, FontManager.getRunescapeSmallFont());
+		if (arrow != null)
+		{
+			button.setIcon(new Arrow(arrow, color));
+			button.setToolTipText(arrow == Arrow.Direction.LEFT ? "Previous page" : "Next page");
+		}
+		button.setHorizontalAlignment(SwingConstants.CENTER);
+		button.setOpaque(true);
+		button.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		button.setBorder(BorderFactory.createCompoundBorder(
+			BorderFactory.createLineBorder(enabled ? ColorScheme.MEDIUM_GRAY_COLOR : ColorScheme.DARKER_GRAY_HOVER_COLOR),
+			new EmptyBorder(2, 5, 2, 5)));
+		if (!enabled)
+		{
+			return button;
+		}
+		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		button.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mousePressed(MouseEvent e)
+			{
+				if (SwingUtilities.isLeftMouseButton(e))
+				{
+					recentPage = page;
+					refreshRecent();
+				}
+			}
+
+			@Override
+			public void mouseEntered(MouseEvent e)
+			{
+				button.setBackground(ColorScheme.DARKER_GRAY_HOVER_COLOR);
+			}
+
+			@Override
+			public void mouseExited(MouseEvent e)
+			{
+				button.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+			}
+		});
+		return button;
+	}
+
+	private boolean isCollapsed(String section)
+	{
+		return Boolean.parseBoolean(configManager.getConfiguration(CGSplitsConfig.GROUP, COLLAPSED_KEY + section));
+	}
+
+	/** Saved in the plugin's own config, so folded sections stay folded after a restart. */
+	private void setCollapsed(String section, boolean collapsed)
+	{
+		if (collapsed)
+		{
+			configManager.setConfiguration(CGSplitsConfig.GROUP, COLLAPSED_KEY + section, true);
+		}
+		else
+		{
+			configManager.unsetConfiguration(CGSplitsConfig.GROUP, COLLAPSED_KEY + section);
+		}
+	}
+
+	/**
+	 * A section title with a fold arrow. Folding is in its right-click menu rather than on a
+	 * plain click, so it can't happen by accident. {@code extra} sits on the right.
+	 */
+	private JPanel sectionHeader(String title, String section, JComponent extra)
+	{
+		boolean collapsed = isCollapsed(section);
+		JLabel name = header(title);
+		name.setIcon(new Arrow(!collapsed));
+		name.setIconTextGap(5);
+
+		JPanel header = new JPanel(new BorderLayout());
+		header.setOpaque(false);
+		header.add(name, BorderLayout.WEST);
+		if (extra != null)
+		{
+			extra.setBorder(name.getBorder());
+			header.add(extra, BorderLayout.EAST);
+		}
+		name.setToolTipText("Right-click to " + (collapsed ? "show" : "hide") + " " + title);
+
+		JPopupMenu menu = new JPopupMenu();
+		JMenuItem fold = new JMenuItem(collapsed ? "Show " + title : "Hide " + title);
+		fold.addActionListener(e ->
+		{
+			setCollapsed(section, !collapsed);
+			refresh();
+		});
+		menu.add(fold);
+		header.setComponentPopupMenu(menu);
+		inheritPopupMenu(header);
+		return header;
+	}
+
+	/**
+	 * A small painted triangle, since the RuneScape fonts may not have arrow characters: on a
+	 * section title it points down when the section is open and right when it's folded; the
+	 * page buttons use left and right.
+	 */
+	private static final class Arrow implements Icon
+	{
+		enum Direction
+		{
+			DOWN, RIGHT, LEFT
+		}
+
+		private static final int SIZE = 9;
+		private final Direction direction;
+		private final Color color;
+
+		/** A section title's arrow. */
+		Arrow(boolean open)
+		{
+			this(open ? Direction.DOWN : Direction.RIGHT, MUTED);
+		}
+
+		Arrow(Direction direction, Color color)
+		{
+			this.direction = direction;
+			this.color = color;
+		}
+
+		@Override
+		public void paintIcon(Component c, Graphics g, int x, int y)
+		{
+			Graphics2D g2 = (Graphics2D) g.create();
+			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			g2.setColor(color);
+			Polygon triangle = new Polygon();
+			switch (direction)
+			{
+				case DOWN:
+					triangle.addPoint(x, y + 2);
+					triangle.addPoint(x + SIZE, y + 2);
+					triangle.addPoint(x + SIZE / 2, y + SIZE - 1);
+					break;
+				case LEFT:
+					triangle.addPoint(x + SIZE - 2, y);
+					triangle.addPoint(x + SIZE - 2, y + SIZE);
+					triangle.addPoint(x + 1, y + SIZE / 2);
+					break;
+				default:
+					triangle.addPoint(x + 2, y);
+					triangle.addPoint(x + 2, y + SIZE);
+					triangle.addPoint(x + SIZE - 1, y + SIZE / 2);
+					break;
+			}
+			g2.fill(triangle);
+			g2.dispose();
+		}
+
+		@Override
+		public int getIconWidth()
+		{
+			return SIZE;
+		}
+
+		@Override
+		public int getIconHeight()
+		{
+			return SIZE;
+		}
+	}
+
+	/**
+	 * The Logged Runs filter: armour, which weapons were tier 3, and the slowest preparation and
+	 * finish to show. Changes apply straight away.
+	 */
+	private void buildFilterCard()
+	{
+		filterCard = card(new DynamicGridLayout(0, 1, 0, 4));
+		Font small = FontManager.getRunescapeSmallFont();
+
+		armourBox = new JComboBox<>();
+		for (RunFilter.ArmourChoice choice : RunFilter.ArmourChoice.values())
+		{
+			if (choice == RunFilter.ArmourChoice.T2)
+			{
+				armourBox.addItem(SEPARATOR);
+			}
+			armourBox.addItem(choice);
+		}
+		armourBox.setRenderer(new DefaultListCellRenderer()
+		{
+			@Override
+			public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus)
+			{
+				if (value == SEPARATOR)
+				{
+					JPanel line = new JPanel(new BorderLayout());
+					line.setBackground(list.getBackground());
+					line.setBorder(new EmptyBorder(3, 2, 3, 2));
+					line.add(new JSeparator(), BorderLayout.CENTER);
+					return line;
+				}
+				return super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+			}
+		});
+		armourBox.setFont(small);
+		armourBox.setFocusable(false);
+		armourBox.setPreferredSize(new Dimension(90, 20));
+		armourBox.addActionListener(e ->
+		{
+			Object choice = armourBox.getSelectedItem();
+			if (choice == SEPARATOR)
+			{
+				// The line between the groups can't be picked
+				armourBox.setSelectedItem(filter.getArmour());
+				return;
+			}
+			if (!clearingFilter && choice != filter.getArmour())
+			{
+				filter.setArmour((RunFilter.ArmourChoice) choice);
+				filterChanged();
+			}
+		});
+		filterCard.add(labelled("Armour", armourBox));
+
+		filterCard.add(label("Tier 3 weapons", MUTED, small));
+		JPanel weapons = new JPanel(new GridLayout(1, RunFilter.WEAPONS.length));
+		weapons.setOpaque(false);
+		for (int i = 0; i < RunFilter.WEAPONS.length; i++)
+		{
+			String weapon = RunFilter.WEAPONS[i];
+			JCheckBox box = new JCheckBox(weapon);
+			box.setFont(small);
+			box.setForeground(Color.WHITE);
+			box.setOpaque(false);
+			box.setFocusable(false);
+			box.setToolTipText("Only runs that entered with a perfected " + weapon.toLowerCase());
+			box.addItemListener(e ->
+			{
+				if (clearingFilter)
+				{
+					return;
+				}
+				if (box.isSelected())
+				{
+					filter.getTier3Weapons().add(weapon);
+				}
+				else
+				{
+					filter.getTier3Weapons().remove(weapon);
+				}
+				filterChanged();
+			});
+			weaponBoxes[i] = box;
+			weapons.add(box);
+		}
+		filterCard.add(weapons);
+
+		prepField = timeField("Only runs that entered the Hunllef room at or under this time, e.g. 1:30");
+		finishField = timeField("Only runs completed at or under this time, e.g. 6:00");
+		filterCard.add(labelled("Preparation under", prepField));
+		filterCard.add(labelled("Finish under", finishField));
+
+		filterError = label("Times look like 1:30 or 6:05.4", ColorScheme.PROGRESS_ERROR_COLOR, small);
+		filterError.setVisible(false);
+		filterCard.add(filterError);
+
+		filterCount = label("", MUTED, small);
+		JLabel clear = label("Clear", ColorScheme.BRAND_ORANGE, small);
+		clear.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		clear.setToolTipText("Show every run again");
+		clear.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mousePressed(MouseEvent e)
+			{
+				if (SwingUtilities.isLeftMouseButton(e))
+				{
+					clearFilter();
+				}
+			}
+		});
+		JPanel bottom = new JPanel(new BorderLayout());
+		bottom.setOpaque(false);
+		bottom.add(filterCount, BorderLayout.WEST);
+		bottom.add(clear, BorderLayout.EAST);
+		filterCard.add(bottom);
+	}
+
+	private static JPanel labelled(String name, JComponent control)
+	{
+		JPanel row = new JPanel(new BorderLayout(6, 0));
+		row.setOpaque(false);
+		row.add(label(name, MUTED, FontManager.getRunescapeSmallFont()), BorderLayout.WEST);
+		row.add(control, BorderLayout.EAST);
+		return row;
+	}
+
+	private JTextField timeField(String tooltip)
+	{
+		JTextField field = new JTextField();
+		field.setFont(FontManager.getRunescapeSmallFont());
+		field.setPreferredSize(new Dimension(60, 20));
+		field.setToolTipText(tooltip);
+		field.getDocument().addDocumentListener(new DocumentListener()
+		{
+			@Override
+			public void insertUpdate(DocumentEvent e)
+			{
+				timesChanged();
+			}
+
+			@Override
+			public void removeUpdate(DocumentEvent e)
+			{
+				timesChanged();
+			}
+
+			@Override
+			public void changedUpdate(DocumentEvent e)
+			{
+				timesChanged();
+			}
+		});
+		return field;
+	}
+
+	/** Applies the typed times; one that can't be read is left out until it's fixed. */
+	private void timesChanged()
+	{
+		if (clearingFilter)
+		{
+			return;
+		}
+		boolean valid = true;
+		Integer prep = null;
+		Integer finish = null;
+		String prepText = prepField.getText().trim();
+		String finishText = finishField.getText().trim();
+		if (!prepText.isEmpty())
+		{
+			prep = TimeFormat.parseUserTime(prepText);
+			valid = prep != null;
+		}
+		if (!finishText.isEmpty())
+		{
+			finish = TimeFormat.parseUserTime(finishText);
+			valid &= finish != null;
+		}
+		filterError.setVisible(!valid);
+		filterCard.revalidate();
+
+		if (!Objects.equals(prep, filter.getMaxPrepTicks()) || !Objects.equals(finish, filter.getMaxFinishTicks()))
+		{
+			filter.setMaxPrepTicks(prep);
+			filter.setMaxFinishTicks(finish);
+			filterChanged();
+		}
+	}
+
+	private void clearFilter()
+	{
+		clearingFilter = true;
+		try
+		{
+			armourBox.setSelectedItem(RunFilter.ArmourChoice.ANY);
+			for (JCheckBox box : weaponBoxes)
+			{
+				box.setSelected(false);
+			}
+			prepField.setText("");
+			finishField.setText("");
+		}
+		finally
+		{
+			clearingFilter = false;
+		}
+		filter.clear();
+		filterError.setVisible(false);
+		filterChanged();
+	}
+
+	/** Back to the first page, since the list is a different set of runs now. */
+	private void filterChanged()
+	{
+		recentPage = 0;
+		refreshRecent();
+	}
+
+	/**
+	 * Result and final time across the top, then the gear on the left and the splits on the
+	 * right. The date goes on the section title (see {@link #runHeader}). Every line is always
+	 * there and the split columns have fixed widths, so the box is the same size whichever run is
+	 * shown.
+	 */
 	private JPanel lastRunCard(Run run)
 	{
-		JPanel card = card(new BorderLayout(10, 0));
-		card.add(runSummary(run), BorderLayout.WEST);
-		card.add(splitsTable(run), BorderLayout.CENTER);
+		JPanel card = card(new BorderLayout(0, 4));
+		card.add(row(resultText(run), resultColor(run), finalTime(run), Color.WHITE, FontManager.getRunescapeBoldFont()),
+			BorderLayout.NORTH);
+		JPanel body = new JPanel(new BorderLayout(6, 0));
+		body.setOpaque(false);
+		body.add(runSummary(run), BorderLayout.CENTER);
+		body.add(splitsTable(run), BorderLayout.EAST);
+		card.add(body, BorderLayout.CENTER);
 		return card;
 	}
 
-	private static final String[] GEAR_ROWS = {"Armour", "Staff", "Bow", "Halberd"};
+	/** "Last Run" or "Selected Run", with the run's date on the right. */
+	private JPanel runHeader(String title, Run run)
+	{
+		JLabel name = header(title);
+		JPanel header = new JPanel(new BorderLayout());
+		header.setOpaque(false);
+		header.add(name, BorderLayout.WEST);
+		if (run != null)
+		{
+			JLabel date = label(DATE.format(Instant.ofEpochMilli(run.getStartedAt())), MUTED, FontManager.getRunescapeSmallFont());
+			date.setBorder(name.getBorder());
+			header.add(date, BorderLayout.EAST);
+		}
+		return header;
+	}
+
+	/** Widest a run's time can be, e.g. 12:34.5, and a segment, e.g. +1:02.4. */
+	private static final String WIDEST_TIME = "88:88.8";
+	private static final String WIDEST_SEGMENT = "+8:88.8";
+
+	/** Fixes a cell's width to fit {@code widest}, so the table doesn't move between runs. */
+	private static JLabel fixedWidth(JLabel cell, String widest)
+	{
+		int width = cell.getFontMetrics(cell.getFont()).stringWidth(widest);
+		cell.setPreferredSize(new Dimension(width, cell.getPreferredSize().height));
+		cell.setMinimumSize(cell.getPreferredSize());
+		return cell;
+	}
+
+	private static final String[] GEAR_ROWS = {"Armour", "Halberd", "Staff", "Bow"};
 
 	/**
-	 * Stacked so it fits half the panel width: result, time, date, then the armour and each
-	 * weapon's tier on entering the Hunllef room. Always the same number of lines, blank where
-	 * there's nothing to show, so the card is the same height whichever run is selected.
+	 * The armour and each weapon's tier on entering the Hunllef room, one to a line. Always the
+	 * same lines, blank where there's nothing to show.
 	 */
 	private JPanel runSummary(Run run)
 	{
-		JPanel summary = new JPanel(new DynamicGridLayout(0, 1, 0, 2));
+		Font small = FontManager.getRunescapeSmallFont();
+		JPanel summary = new JPanel(new DynamicGridLayout(0, 1, 0, 1));
 		summary.setOpaque(false);
-		summary.add(label(resultText(run), resultColor(run), FontManager.getRunescapeBoldFont()));
-		summary.add(label(finalTime(run), Color.WHITE, FontManager.getRunescapeBoldFont()));
-		summary.add(label(DATE.format(Instant.ofEpochMilli(run.getStartedAt())), MUTED, FontManager.getRunescapeSmallFont()));
-
 		String[] gear = gearText(run);
 		for (int i = 0; i < GEAR_ROWS.length; i++)
 		{
 			if (gear == null)
 			{
-				summary.add(label(" ", MUTED, FontManager.getRunescapeSmallFont()));
+				summary.add(label(" ", MUTED, small));
 				continue;
 			}
 			boolean none = "--".equals(gear[i]);
-			JPanel row = row(GEAR_ROWS[i], MUTED, gear[i], none ? MUTED : Color.WHITE, FontManager.getRunescapeSmallFont());
+			JPanel row = row(GEAR_ROWS[i], MUTED, gear[i], none ? MUTED : Color.WHITE, small);
 			if (i == 0)
 			{
 				row.setToolTipText(armourTooltip(run));
 			}
 			summary.add(row);
 		}
-
-		JPanel top = new JPanel(new BorderLayout());
-		top.setOpaque(false);
-		top.add(summary, BorderLayout.NORTH);
-		return top;
+		return topAligned(summary);
 	}
 
 	/**
-	 * Armour, Staff, Bow and Halberd on entering the Hunllef room: "T1".."T3", or "--" for none.
+	 * Armour, Halberd, Staff and Bow on entering the Hunllef room: "T1".."T3", or "--" for none.
 	 * Null for runs that never entered. Runs saved before every tier was recorded only know the
 	 * armour set and which weapons were perfected, so their other weapons show "?".
 	 */
@@ -461,7 +1122,7 @@ class CGSplitsPanel extends PluginPanel
 		Map<String, Integer> gear = run.getGearAtEnter();
 		if (gear != null)
 		{
-			return new String[]{armourText(gear), tierText(gear.get("Staff")), tierText(gear.get("Bow")), tierText(gear.get("Halberd"))};
+			return new String[]{armourText(gear), tierText(gear.get("Halberd")), tierText(gear.get("Staff")), tierText(gear.get("Bow"))};
 		}
 
 		Armour armour = run.getArmourAtEnter();
@@ -478,8 +1139,8 @@ class CGSplitsPanel extends PluginPanel
 	private static final String[] ARMOUR_PIECES = {"Helm", "Body", "Legs"};
 
 	/**
-	 * "T1" for a full set of one tier, "T2/T1/T1" (helm/body/legs) for a mixed set, "T1 (2/3)"
-	 * for a partial set at its lowest tier, "--" for none.
+	 * "T1" for a full set of one tier, "T2/1/1" (helm/body/legs) for a mixed set, "T1 2/3" for a
+	 * partial set at its lowest tier, "--" for none. Kept short to fit beside the splits.
 	 */
 	static String armourText(Map<String, Integer> gear)
 	{
@@ -502,13 +1163,13 @@ class CGSplitsPanel extends PluginPanel
 		}
 		if (pieces < ARMOUR_PIECES.length)
 		{
-			return "T" + lowest + " (" + pieces + "/3)";
+			return "T" + lowest + " " + pieces + "/3";
 		}
 		if (lowest == highest)
 		{
 			return "T" + lowest;
 		}
-		return "T" + gear.get("Helm") + "/T" + gear.get("Body") + "/T" + gear.get("Legs");
+		return "T" + gear.get("Helm") + "/" + gear.get("Body") + "/" + gear.get("Legs");
 	}
 
 	private static String tierText(Integer tier)
@@ -542,9 +1203,8 @@ class CGSplitsPanel extends PluginPanel
 
 	/**
 	 * Prep, the Hunllef's 75/50/25% HP and End, all timed from the start of the run, coloured
-	 * against PB/best with the exact gap on hover. Next to each, the time since the split before
-	 * it, like the Hunllef tab's quarters but in whole seconds (+46.8 shows as +46), gold when it's
-	 * your best ever for that quarter.
+	 * against PB/best with the exact gap on hover. To the right of each, the time since the split
+	 * before it, like the Hunllef tab's quarters, coloured by {@link #segmentCell}.
 	 */
 	private JPanel splitsTable(Run run)
 	{
@@ -557,6 +1217,7 @@ class CGSplitsPanel extends PluginPanel
 		// Compare against your PB, or your previous PB if this run is the PB
 		Run pb = runStore.getPersonalBestExcluding(run);
 		Map<Milestone, Integer> best = runStore.getBestSplits();
+		Integer averageQuarter = runStore.getStats().averageQuarterTicks();
 
 		for (int i = 0; i < RUN_SPLITS.length; i++)
 		{
@@ -565,7 +1226,9 @@ class CGSplitsPanel extends PluginPanel
 			Integer tick = run.splitTime(milestone);
 			if (tick == null)
 			{
-				addRow(table, i, name, cell("", MUTED, SwingConstants.RIGHT), cell("-", MUTED, SwingConstants.RIGHT));
+				addRow(table, i, RUN_GAP, name,
+					fixedWidth(cell("-", MUTED, SwingConstants.RIGHT), WIDEST_TIME),
+					fixedWidth(cell("", MUTED, SwingConstants.RIGHT), WIDEST_SEGMENT));
 				continue;
 			}
 
@@ -586,24 +1249,74 @@ class CGSplitsPanel extends PluginPanel
 			{
 				value.setToolTipText(TimeFormat.delta(tick - pbTick) + " vs PB");
 			}
-			addRow(table, i, name, segmentCell(run, RUN_SEGMENTS[i], best), value);
+			addRow(table, i, RUN_GAP, name, fixedWidth(value, WIDEST_TIME),
+				fixedWidth(segmentCell(run, RUN_SEGMENTS[i], best, averageQuarter), WIDEST_SEGMENT));
 		}
 		return top;
 	}
 
-	/** "+46": time since the split before, in whole seconds; blank for Prep or a missing split. */
-	private JLabel segmentCell(Run run, Milestone segment, Map<Milestone, Integer> best)
+	/** How a quarter of the Hunllef fight compares, for its colour. */
+	enum QuarterPace
+	{
+		/** Your best ever for that quarter: gold. */
+		BEST,
+		/** Faster than your average quarter: green. */
+		FASTER,
+		/** Exactly your average quarter, to the tick: white. */
+		AVERAGE,
+		/** Slower than your average quarter: red. */
+		SLOWER
+	}
+
+	/**
+	 * Compares a quarter against your best for that same quarter, then against your average
+	 * time for any quarter ({@link RunStats#averageQuarterTicks()}). AVERAGE with no average yet.
+	 */
+	static QuarterPace quarterPace(int ticks, Integer bestTicks, Integer averageTicks)
+	{
+		if (bestTicks != null && ticks <= bestTicks)
+		{
+			return QuarterPace.BEST;
+		}
+		if (averageTicks == null || ticks == averageTicks)
+		{
+			return QuarterPace.AVERAGE;
+		}
+		return ticks < averageTicks ? QuarterPace.FASTER : QuarterPace.SLOWER;
+	}
+
+	/**
+	 * "+46.8": time since the split before, to the tick; blank for Prep or a missing split.
+	 * Gold for your best ever on that quarter, otherwise green, white or red against your
+	 * average quarter.
+	 */
+	private JLabel segmentCell(Run run, Milestone segment, Map<Milestone, Integer> best, Integer averageQuarter)
 	{
 		Integer ticks = segment == null ? null : run.splitTime(segment);
-		JLabel cell = cell(ticks == null ? "" : "+" + TimeFormat.wholeSeconds(ticks), Color.WHITE, SwingConstants.RIGHT);
+		JLabel cell = cell(ticks == null ? "" : "+" + TimeFormat.ticks(ticks), Color.WHITE, SwingConstants.RIGHT);
 		if (ticks != null)
 		{
-			Integer bestTicks = best.get(segment);
-			if (bestTicks != null && ticks <= bestTicks)
+			switch (quarterPace(ticks, best.get(segment), averageQuarter))
 			{
-				cell.setForeground(config.bestColor());
+				case BEST:
+					cell.setForeground(config.bestColor());
+					break;
+				case FASTER:
+					cell.setForeground(config.aheadColor());
+					break;
+				case SLOWER:
+					cell.setForeground(config.behindColor());
+					break;
+				default:
+					break;
 			}
-			cell.setToolTipText(segment.getDisplayName() + "% HP: +" + TimeFormat.ticks(ticks));
+			String tip = "Time to take the Hunllef from " + segment.getDisplayName().replace("-", "% to ") + "% HP";
+			if (averageQuarter != null)
+			{
+				tip += "; your average quarter is " + TimeFormat.ticks(averageQuarter)
+					+ " (" + TimeFormat.delta(ticks - averageQuarter) + ")";
+			}
+			cell.setToolTipText(tip);
 		}
 		return cell;
 	}
@@ -655,7 +1368,7 @@ class CGSplitsPanel extends PluginPanel
 		JPanel prep = splitsTable(Milestone.PREP, stats);
 		addEnterRows(prep, Milestone.PREP.size() + 1, stats);
 		pages.add(topAligned(prep), SPLIT_TABS[1]);
-		pages.add(topAligned(splitsTable(Milestone.FIGHT, stats)), SPLIT_TABS[2]);
+		pages.add(topAligned(hunllefPage(stats)), SPLIT_TABS[2]);
 
 		JPanel tabs = new JPanel(new GridLayout(1, SPLIT_TABS.length));
 		tabs.setOpaque(false);
@@ -682,6 +1395,25 @@ class CGSplitsPanel extends PluginPanel
 		return card;
 	}
 
+	/**
+	 * The fight and its quarters, then the average time to take 25% of the Hunllef's health,
+	 * over every quarter of every run: what the run box colours each quarter against.
+	 */
+	private JPanel hunllefPage(RunStats stats)
+	{
+		JPanel page = new JPanel(new BorderLayout(0, 6));
+		page.setOpaque(false);
+		page.add(splitsTable(Milestone.FIGHT, stats), BorderLayout.NORTH);
+
+		Integer average = stats.averageQuarterTicks();
+		JPanel line = row("Average time to deal 25%", Color.WHITE,
+			average == null ? "-" : "+" + TimeFormat.ticks(average), Color.WHITE, FontManager.getRunescapeSmallFont());
+		line.setToolTipText("Over every quarter (100-75, 75-50, 50-25 and 25-0) of every run. "
+			+ "The run box colours each quarter green or red against this.");
+		page.add(line, BorderLayout.CENTER);
+		return page;
+	}
+
 	private JPanel splitsTable(List<Milestone> milestones, RunStats stats)
 	{
 		JPanel table = new JPanel(new GridBagLayout());
@@ -705,7 +1437,7 @@ class CGSplitsPanel extends PluginPanel
 
 		for (Armour armour : Armour.values())
 		{
-			// Burger enters only get a row once you've done one; old partial runs load as burgers
+			// erm enters only get a row once you've done one; old partial runs load as erm enters
 			if (armour == Armour.PARTIAL || (!armour.isAlwaysShown() && !stats.getEnters().containsKey(armour)))
 			{
 				continue;
@@ -760,6 +1492,15 @@ class CGSplitsPanel extends PluginPanel
 	 */
 	private static void addRow(JPanel table, int row, JLabel... cells)
 	{
+		addRow(table, row, 8, cells);
+	}
+
+	/** The run box's splits sit beside the gear, so their columns are closer together. */
+	private static final int RUN_GAP = 4;
+
+	/** {@link #addRow(JPanel, int, JLabel...)} with {@code gap} pixels between columns. */
+	private static void addRow(JPanel table, int row, int gap, JLabel... cells)
+	{
 		for (int col = 0; col < cells.length; col++)
 		{
 			GridBagConstraints c = new GridBagConstraints();
@@ -768,31 +1509,113 @@ class CGSplitsPanel extends PluginPanel
 			c.weightx = col == 0 ? 1 : 0;
 			c.fill = GridBagConstraints.HORIZONTAL;
 			c.anchor = col == 0 ? GridBagConstraints.WEST : GridBagConstraints.EAST;
-			c.insets = new Insets(1, col == 0 ? 0 : 8, 1, 0);
+			c.insets = new Insets(1, col == 0 ? 0 : gap, 1, 0);
 			table.add(cells[col], c);
 		}
 	}
 
-	private JPanel historyRow(Run run)
+	/**
+	 * A clickable run: click to show its splits in the Selected Run box, right-click to pin or
+	 * delete it. {@code timeColor} overrides the result colour, e.g. gold for the PB.
+	 */
+	/** Client property on each run row holding its run, to re-highlight rows on selection. */
+	private static final String ROW_RUN = "cgsplits.run";
+
+	private Color rowBackground(Run run)
 	{
-		Color background = run == selected ? ColorScheme.DARKER_GRAY_HOVER_COLOR : ColorScheme.DARKER_GRAY_COLOR;
+		return run == selected ? ColorScheme.DARKER_GRAY_HOVER_COLOR : ColorScheme.DARKER_GRAY_COLOR;
+	}
+
+	/**
+	 * Shows {@code run} in the run box. Only the box and its title are swapped and the rows
+	 * re-highlighted: rebuilding the whole panel for a click made it flicker. Clicking the run
+	 * that's already shown does nothing.
+	 */
+	private void selectRun(Run run)
+	{
+		if (run == selected)
+		{
+			return;
+		}
+		selected = run;
+		int titleIndex = runBoxTitle == null ? -1 : content.getComponentZOrder(runBoxTitle);
+		int boxIndex = runBox == null ? -1 : content.getComponentZOrder(runBox);
+		if (titleIndex < 0 || boxIndex < 0)
+		{
+			refresh();
+			return;
+		}
+
+		List<Run> runs = runStore.getRuns();
+		content.remove(runBox);
+		content.remove(runBoxTitle);
+		runBoxTitle = runHeader(runs.isEmpty() || run == runs.get(0) ? "Last Run" : "Selected Run", run);
+		runBox = lastRunCard(run);
+		content.add(runBoxTitle, titleIndex);
+		content.add(runBox, boxIndex);
+		highlightRows(content);
+		content.revalidate();
+		content.repaint();
+	}
+
+	/** Marks the selected run's rows, wherever they are (Personal Best, Pinned, Logged Runs). */
+	private void highlightRows(Container container)
+	{
+		for (Component child : container.getComponents())
+		{
+			if (child instanceof JComponent && ((JComponent) child).getClientProperty(ROW_RUN) instanceof Run)
+			{
+				// The clicked row is under the mouse, and its hover colour is the selected colour
+				child.setBackground(rowBackground((Run) ((JComponent) child).getClientProperty(ROW_RUN)));
+			}
+			else if (child instanceof Container)
+			{
+				highlightRows((Container) child);
+			}
+		}
+	}
+
+	private JPanel historyRow(Run run, Color timeColor)
+	{
+		Color background = rowBackground(run);
 		// e.g. "2:18.6  T1" on the left, the finish time (or Died / Left) on the right
-		String enter = TimeFormat.ticks(run.getSplits().get(Milestone.BOSS_ROOM));
+		Integer enterTicks = run.getSplits().get(Milestone.BOSS_ROOM);
+		String enter = enterTicks != null ? TimeFormat.ticks(enterTicks) : "-";
 		Armour armour = run.getArmourAtEnter();
-		JPanel line = row(armour != null ? enter + "  " + armour.getTag() : enter, Color.WHITE,
-			run.isCompleted() ? finalTime(run) : resultText(run), resultColor(run),
+		String left = armour != null ? enter + "  " + armour.getTag() : enter;
+		JPanel line = row(left, Color.WHITE,
+			run.isCompleted() ? finalTime(run) : resultText(run), timeColor != null ? timeColor : resultColor(run),
 			FontManager.getRunescapeSmallFont());
 		// When it happened underneath, e.g. "Today 14:32", so the order is easy to follow
 		JPanel row = new JPanel(new DynamicGridLayout(0, 1, 0, 1));
 		row.add(line);
 		row.add(label(when(run.getStartedAt()), MUTED, FontManager.getRunescapeSmallFont()));
+		// A pinned run's note, wrapped to the row's width
+		if (run.isPinned() && run.getNote() != null)
+		{
+			row.add(label("<html><body style='width:" + NOTE_WIDTH + "px'>" + escapeHtml(run.getNote()) + "</body></html>",
+				ColorScheme.LIGHT_GRAY_COLOR, FontManager.getRunescapeSmallFont()));
+		}
 		row.setBackground(background);
+		row.putClientProperty(ROW_RUN, run);
 		row.setBorder(new EmptyBorder(4, 6, 4, 6));
 		row.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		row.setToolTipText("Show this run's splits. Right-click to delete it.");
+		row.setToolTipText(run.isPinned()
+			? "Show this run's splits. Right-click to edit its note, unpin or delete it."
+			: "Show this run's splits. Right-click to pin or delete it.");
 
-		// Right-click > Delete Run, e.g. for a test kill that shouldn't count towards averages
+		// Right-click > Pin Run keeps it in Pinned, where it can have a note; Delete Run is e.g.
+		// for a test kill that shouldn't count towards averages
 		JPopupMenu menu = new JPopupMenu();
+		if (run.isPinned())
+		{
+			JMenuItem note = new JMenuItem(run.getNote() == null ? "Add Note" : "Edit Note");
+			note.addActionListener(e -> editNote(run));
+			menu.add(note);
+		}
+		JMenuItem pin = new JMenuItem(run.isPinned() ? "Unpin Run" : "Pin Run");
+		pin.addActionListener(e -> runStore.setPinned(run, !run.isPinned()));
+		menu.add(pin);
 		JMenuItem delete = new JMenuItem("Delete Run");
 		delete.addActionListener(e -> confirmDelete(run));
 		menu.add(delete);
@@ -806,8 +1629,7 @@ class CGSplitsPanel extends PluginPanel
 				// On press, like the tabs, so a click with a little mouse movement still counts
 				if (SwingUtilities.isLeftMouseButton(e))
 				{
-					selected = run;
-					refresh();
+					selectRun(run);
 				}
 			}
 
@@ -820,7 +1642,8 @@ class CGSplitsPanel extends PluginPanel
 			@Override
 			public void mouseExited(MouseEvent e)
 			{
-				row.setBackground(background);
+				// The selection may have changed since the row was built
+				row.setBackground(rowBackground(run));
 			}
 		});
 		return row;
@@ -840,6 +1663,27 @@ class CGSplitsPanel extends PluginPanel
 				inheritPopupMenu((Container) child);
 			}
 		}
+	}
+
+	/** Width notes wrap at, inside a run row. */
+	private static final int NOTE_WIDTH = 150;
+
+	/** Asks for a pinned run's note; leaving it blank removes it. */
+	private void editNote(Run run)
+	{
+		Object note = JOptionPane.showInputDialog(this,
+			"Note for this run (up to " + RunStore.MAX_NOTE_LENGTH + " characters, blank to remove):",
+			"Run Note", JOptionPane.PLAIN_MESSAGE, null, null, run.getNote() == null ? "" : run.getNote());
+		if (note != null)
+		{
+			runStore.setNote(run, note.toString());
+		}
+	}
+
+	/** Notes are typed by the player, so they're shown as text, never as markup. */
+	static String escapeHtml(String text)
+	{
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
 	}
 
 	/** Asks first, since a deleted run can't be brought back. */
@@ -938,7 +1782,7 @@ class CGSplitsPanel extends PluginPanel
 		return row;
 	}
 
-	/** "Today 14:32", "Yesterday 09:05", or "Nov 12, 21:40" for older runs. */
+	/** "Today 14:32", "Yesterday 09:05", or "Nov 12/2026, 21:40" for older runs. */
 	private static String when(long epochMs)
 	{
 		ZonedDateTime time = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault());

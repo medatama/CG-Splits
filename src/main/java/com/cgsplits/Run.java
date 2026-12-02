@@ -60,6 +60,19 @@ public class Run
 	private Integer prepDriftTicks;
 	private Integer timerDriftTicks;
 
+	/**
+	 * Pinned in the sidebar to keep it at hand. True or null (not false), so unpinned runs don't
+	 * save an extra field.
+	 */
+	private Boolean pinned;
+	/** A note the player added to a pinned run, e.g. "first sub 6"; null for none. */
+	private String note;
+
+	public boolean isPinned()
+	{
+		return Boolean.TRUE.equals(pinned);
+	}
+
 	public boolean hasSplit(Milestone milestone)
 	{
 		return splits.containsKey(milestone);
@@ -108,10 +121,10 @@ public class Run
 			splits.put(Milestone.DEMIS, firstDemi);
 		}
 
-		// Partial armour enters are burger enters now
+		// Partial armour enters are erm enters now
 		if (armourAtEnter == Armour.PARTIAL)
 		{
-			armourAtEnter = Armour.BURGER;
+			armourAtEnter = Armour.ERM;
 		}
 
 		// Older versions kept the sentence's full stop ("5:42.60.") and didn't snap to the

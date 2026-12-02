@@ -88,10 +88,22 @@ public interface CGSplitsConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(
+		keyName = "screenshotCompletions",
+		name = "Screenshot Completions",
+		description = "Take a screenshot as soon as the Corrupted Gauntlet completion count shows in chat,"
+			+ " instead of waiting for the reward chest. Saved to your RuneLite screenshots folder, under Boss Kills",
+		position = 7
+	)
+	default boolean screenshotCompletions()
+	{
+		return false;
+	}
+
 	@ConfigSection(
 		name = "Session Overlay",
 		description = "Which lines the on-screen session box shows",
-		position = 7
+		position = 8
 	)
 	String sessionSection = "session";
 
@@ -99,7 +111,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "sessionShowEph",
 		name = "Enters Per Hour",
 		description = "Show EPH in the session box",
-		position = 8,
+		position = 9,
 		section = sessionSection
 	)
 	default boolean sessionShowEph()
@@ -111,7 +123,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "sessionShowAvg",
 		name = "Average Enter",
 		description = "Show the average enter time in the session box",
-		position = 9,
+		position = 10,
 		section = sessionSection
 	)
 	default boolean sessionShowAvg()
@@ -123,7 +135,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "sessionShowEnters",
 		name = "Hunllef Enters",
 		description = "Show how many times you've entered the Hunllef room this session",
-		position = 10,
+		position = 11,
 		section = sessionSection
 	)
 	default boolean sessionShowEnters()
@@ -135,7 +147,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "sessionShowArmour",
 		name = "T1/No Arm",
 		description = "Show this session's T1 armour and no armour enters, e.g. 5/12",
-		position = 11,
+		position = 12,
 		section = sessionSection
 	)
 	default boolean sessionShowArmour()
@@ -147,7 +159,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "sessionShowResets",
 		name = "Resets",
 		description = "Show how many runs you reset before the Hunllef this session",
-		position = 12,
+		position = 13,
 		section = sessionSection
 	)
 	default boolean sessionShowResets()
@@ -159,7 +171,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "sessionShowTime",
 		name = "Session Time",
 		description = "Show the session time that EPH is based on",
-		position = 13,
+		position = 14,
 		section = sessionSection
 	)
 	default boolean sessionShowTime()
@@ -170,7 +182,7 @@ public interface CGSplitsConfig extends Config
 	@ConfigSection(
 		name = "Set Threshold",
 		description = "What the on-screen timer's colours compare your Preparation, 75%, 50%, 25% and Finish against",
-		position = 14
+		position = 15
 	)
 	String paceSection = "pace";
 
@@ -178,7 +190,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "paceComparison",
 		name = "Compare Against",
 		description = "Personal: your PB's splits. Custom: the times below",
-		position = 15,
+		position = 16,
 		section = paceSection
 	)
 	default PaceComparison paceComparison()
@@ -190,7 +202,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "customPrep",
 		name = "Custom Preparation",
 		description = "Target preparation time for Custom, e.g. 1:50",
-		position = 16,
+		position = 17,
 		section = paceSection
 	)
 	default String customPrep()
@@ -202,7 +214,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "customThreeQuarter",
 		name = "Custom 75%",
 		description = "Target time from the start of the run until the Hunllef is at 75% HP, for Custom, e.g. 2:25",
-		position = 17,
+		position = 18,
 		section = paceSection
 	)
 	default String customThreeQuarter()
@@ -214,7 +226,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "customHalf",
 		name = "Custom 50%",
 		description = "Target time from the start of the run until the Hunllef is at 50% HP, for Custom, e.g. 3:05",
-		position = 18,
+		position = 19,
 		section = paceSection
 	)
 	default String customHalf()
@@ -226,7 +238,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "customQuarter",
 		name = "Custom 25%",
 		description = "Target time from the start of the run until the Hunllef is at 25% HP, for Custom, e.g. 3:45",
-		position = 19,
+		position = 20,
 		section = paceSection
 	)
 	default String customQuarter()
@@ -238,7 +250,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "showGap",
 		name = "Show Gap",
 		description = "Show how far ahead or behind the target each timer split is, e.g. 4:41.4 (-3.0)",
-		position = 20,
+		position = 21,
 		section = paceSection
 	)
 	default boolean showGap()
@@ -250,7 +262,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "aheadColor",
 		name = "Ahead Colour",
 		description = "Colour for a split that beat the target",
-		position = 21,
+		position = 22,
 		section = paceSection
 	)
 	default Color aheadColor()
@@ -262,7 +274,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "behindColor",
 		name = "Behind Colour",
 		description = "Colour for a split slower than the target, and for the live timer once it passes the target",
-		position = 22,
+		position = 23,
 		section = paceSection
 	)
 	default Color behindColor()
@@ -274,7 +286,7 @@ public interface CGSplitsConfig extends Config
 		keyName = "bestColor",
 		name = "Best Colour",
 		description = "Personal only: colour for your best ever time at that split",
-		position = 23,
+		position = 24,
 		section = paceSection
 	)
 	default Color bestColor()

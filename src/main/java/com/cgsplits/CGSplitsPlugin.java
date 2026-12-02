@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.inject.Inject;
@@ -40,8 +41,11 @@ import net.runelite.client.game.ItemManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.DrawManager;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.ImageCapture;
+import net.runelite.client.util.ImageUtil;
 import net.runelite.client.util.Text;
 
 @Slf4j
@@ -67,6 +71,7 @@ public class CGSplitsPlugin extends Plugin
 
 	private static final Pattern DURATION = Pattern.compile("challenge duration: (\\d+:\\d{2}(?:\\.\\d+)?)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern PREP = Pattern.compile("preparation time: (\\d+:\\d{2}(?:\\.\\d+)?)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COMPLETION_COUNT = Pattern.compile("Your Corrupted Gauntlet completion count is: ([\\d,]+)", Pattern.CASE_INSENSITIVE);
 
 	@Inject
 	private Client client;
@@ -94,6 +99,15 @@ public class CGSplitsPlugin extends Plugin
 
 	@Inject
 	private Injector injector;
+
+	@Inject
+	private DrawManager drawManager;
+
+	@Inject
+	private ImageCapture imageCapture;
+
+	@Inject
+	private ScheduledExecutorService executor;
 
 	@Getter
 	private final RunTracker tracker = new RunTracker(RunTracker.GAME_TIMER_START_DELAY);
@@ -211,9 +225,9 @@ public class CGSplitsPlugin extends Plugin
 			if (countThisRun && run.isCorrupted() && !run.isWeaponlessEnter())
 			{
 				session.onEnter(run.getSplits().get(Milestone.BOSS_ROOM), run.getArmourAtEnter());
-				if (run.getArmourAtEnter() == Armour.BURGER)
+				if (run.getArmourAtEnter() == Armour.ERM)
 				{
-					client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "<col=ff9040>Burger Enter.</col>", null);
+					client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", "<col=ff9040>erm Enter.</col>", null);
 				}
 			}
 		}
@@ -318,6 +332,13 @@ public class CGSplitsPlugin extends Plugin
 		}
 
 		String message = Text.removeTags(event.getMessage());
+
+		String completions = completionCount(message);
+		if (completions != null && config.screenshotCompletions())
+		{
+			takeCompletionScreenshot(completions);
+		}
+
 		Matcher duration = DURATION.matcher(message);
 		Matcher prep = PREP.matcher(message);
 		tracker.onOfficialTimes(
@@ -357,6 +378,32 @@ public class CGSplitsPlugin extends Plugin
 		log.debug("CG timer sync: arrival delay {} ticks, prep drift {} ticks, finish drift {} ticks (positive = our timer was ahead of the game's)",
 			tracker.getArrivalDelayTicks(), run.getPrepDriftTicks(), run.getTimerDriftTicks());
 		runStore.save(run);
+	}
+
+	/**
+	 * The count from "Your Corrupted Gauntlet completion count is: 1,385.", without the commas,
+	 * or null for any other message (the normal Gauntlet's included).
+	 */
+	static String completionCount(String message)
+	{
+		Matcher matcher = COMPLETION_COUNT.matcher(message);
+		return matcher.find() ? matcher.group(1).replace(",", "") : null;
+	}
+
+	/**
+	 * Saves the next frame drawn, so it shows the completion count line in chat and the final
+	 * times on the timer. RuneLite's own Screenshot plugin waits for the reward chest inside the
+	 * Gauntlet; this is right at the kill. Saved like its boss kill screenshots, e.g.
+	 * screenshots/&lt;name&gt;/Boss Kills/Corrupted Gauntlet(1385) 2026-12-01_14-03-22.png.
+	 */
+	private void takeCompletionScreenshot(String count)
+	{
+		drawManager.requestNextFrameListener(image ->
+		{
+			BufferedImage screenshot = ImageUtil.bufferedImageFromImage(image);
+			// Writing the file is slow, so it's kept off the client thread
+			executor.submit(() -> imageCapture.saveScreenshot(screenshot, "Corrupted Gauntlet(" + count + ")", "Boss Kills", false, false));
+		});
 	}
 
 	private void addItemNames(ItemContainer container, List<String> names)

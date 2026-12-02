@@ -171,7 +171,7 @@ public class SessionTrackerTest
 		SessionTracker.Snapshot s = session.snapshot(MIN);
 		assertEquals(1, s.entersWith(Armour.FULL));
 		assertEquals(2, s.entersWith(Armour.NONE));
-		assertEquals(0, s.entersWith(Armour.BURGER));
+		assertEquals(0, s.entersWith(Armour.ERM));
 	}
 
 	@Test

@@ -107,6 +107,26 @@ public class RunStats
 		return (int) Math.round(100.0 * completionsByArmour.getOrDefault(armour, 0) / e.getCount());
 	}
 
+	/**
+	 * Average time to take 25% of the Hunllef's health, over every quarter (100-75, 75-50, 50-25
+	 * and 25-0) of every run, rounded to the tick; null if no quarter has been done yet.
+	 */
+	public Integer averageQuarterTicks()
+	{
+		long total = 0;
+		int count = 0;
+		for (Milestone quarter : new Milestone[]{Milestone.QUARTER_1, Milestone.QUARTER_2, Milestone.QUARTER_3, Milestone.QUARTER_4})
+		{
+			MilestoneStats m = milestones.get(quarter);
+			if (m != null)
+			{
+				total += m.getTotalTicks();
+				count += m.getCount();
+			}
+		}
+		return count == 0 ? null : (int) Math.round((double) total / count);
+	}
+
 	/** Share of all runs that reached this milestone, 0-100. */
 	public int percentReached(Milestone milestone)
 	{

@@ -262,7 +262,7 @@ public class RunTrackerTest
 		assertEquals(Integer.valueOf(3), run.getGearAtEnter().get("Halberd"));
 		assertNull(run.getGearAtEnter().get("Bow"));
 		assertEquals(Integer.valueOf(1), run.getGearAtEnter().get("Helm"));
-		assertArrayEquals(new String[]{"T1", "T2", "--", "T3"}, CGSplitsPanel.gearText(run));
+		assertArrayEquals(new String[]{"T1", "T3", "T2", "--"}, CGSplitsPanel.gearText(run)); // armour, halberd, staff, bow
 
 		// Gear picked up after entering doesn't change it
 		tracker.onItems(Arrays.asList("Corrupted bow (perfected)"));
@@ -295,9 +295,9 @@ public class RunTrackerTest
 		assertEquals("--", CGSplitsPanel.armourText(gear));
 		gear.put("Helm", 1);
 		gear.put("Body", 2);
-		assertEquals("T1 (2/3)", CGSplitsPanel.armourText(gear));
+		assertEquals("T1 2/3", CGSplitsPanel.armourText(gear));
 		gear.put("Legs", 1);
-		assertEquals("T1/T2/T1", CGSplitsPanel.armourText(gear));
+		assertEquals("T1/2/1", CGSplitsPanel.armourText(gear));
 		gear.put("Body", 1);
 		assertEquals("T1", CGSplitsPanel.armourText(gear));
 
@@ -306,7 +306,7 @@ public class RunTrackerTest
 		old.getSplits().put(Milestone.BOSS_ROOM, 100);
 		old.setArmourAtEnter(Armour.FULL);
 		old.setPerfectedAtEnter(Arrays.asList("Bow"));
-		assertArrayEquals(new String[]{"T1", "?", "T3", "?"}, CGSplitsPanel.gearText(old));
+		assertArrayEquals(new String[]{"T1", "?", "?", "T3"}, CGSplitsPanel.gearText(old));
 		assertNull(CGSplitsPanel.gearText(new Run())); // never entered
 	}
 
@@ -473,13 +473,13 @@ public class RunTrackerTest
 	}
 
 	@Test
-	public void burgerEnters()
+	public void ermEnters()
 	{
 		// Basic weapon and nothing else
-		assertEquals(Armour.BURGER, Armour.classify(0, 1));
+		assertEquals(Armour.ERM, Armour.classify(0, 1));
 		// Partial armour, whatever the weapon
-		assertEquals(Armour.BURGER, Armour.classify(1, 3));
-		assertEquals(Armour.BURGER, Armour.classify(2, 1));
+		assertEquals(Armour.ERM, Armour.classify(1, 3));
+		assertEquals(Armour.ERM, Armour.classify(2, 1));
 		// Real enters
 		assertEquals(Armour.NONE, Armour.classify(0, 2));
 		assertEquals(Armour.NONE, Armour.classify(0, 3));
@@ -490,10 +490,10 @@ public class RunTrackerTest
 		ticks(10);
 		tracker.onItems(Collections.singletonList("Corrupted staff (basic)"));
 		tick(true, true);
-		assertEquals(Armour.BURGER, tracker.getCurrent().getArmourAtEnter());
+		assertEquals(Armour.ERM, tracker.getCurrent().getArmourAtEnter());
 		tick(false, false);
 
-		// Upgrading a basic weapon to attuned is no longer a burger
+		// Upgrading a basic weapon to attuned is no longer an erm enter
 		tick(true, false);
 		tracker.onItems(Collections.singletonList("Corrupted bow (basic)"));
 		ticks(10);
@@ -501,11 +501,17 @@ public class RunTrackerTest
 		tick(true, true);
 		assertEquals(Armour.NONE, tracker.getCurrent().getArmourAtEnter());
 
-		// Old saved partial-armour enters load as burgers
+		// Old saved partial-armour enters load as erm enters
 		Run old = new Run();
 		old.setArmourAtEnter(Armour.PARTIAL);
 		old.migrateLegacySplits();
-		assertEquals(Armour.BURGER, old.getArmourAtEnter());
+		assertEquals(Armour.ERM, old.getArmourAtEnter());
+
+		// Runs saved before the rename say BURGER, and still load; new saves say ERM
+		com.google.gson.Gson gson = new com.google.gson.Gson();
+		Run saved = gson.fromJson("{\"armourAtEnter\":\"BURGER\"}", Run.class);
+		assertEquals(Armour.ERM, saved.getArmourAtEnter());
+		assertTrue(gson.toJson(saved).contains("\"ERM\""));
 	}
 
 	@Test

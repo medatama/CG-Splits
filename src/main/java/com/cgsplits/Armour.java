@@ -1,5 +1,6 @@
 package com.cgsplits;
 
+import com.google.gson.annotations.SerializedName;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -12,10 +13,12 @@ public enum Armour
 	NONE("No Armour", "No Arm", true),
 	/**
 	 * Easter egg: entering with nothing but a basic (tier 1) weapon, or with a partial armour
-	 * set. Still counts towards averages; only shown once you've actually done one.
+	 * set. Still counts towards averages; only shown once you've actually done one. Runs saved
+	 * before it was renamed say "BURGER", which still loads as this.
 	 */
-	BURGER("Burger Enter", "Burger", false),
-	/** Older versions saved partial sets as their own type; they load as BURGER. */
+	@SerializedName(value = "ERM", alternate = "BURGER")
+	ERM("erm Enter", "erm", false),
+	/** Older versions saved partial sets as their own type; they load as erm. */
 	PARTIAL("Partial Armour", "Partial", false);
 
 	private final String displayName;
@@ -36,7 +39,7 @@ public enum Armour
 		}
 		if (pieces > 0 || bestWeaponTier == 1)
 		{
-			return BURGER;
+			return ERM;
 		}
 		return NONE;
 	}
